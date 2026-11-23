@@ -461,6 +461,29 @@ public static class RcoIcon {
 		return r.ToString();
 	}
 
+	// The GIM headers (everything but pixels and palette) of every texture in an
+	// RCO, one line each, to see which header bytes differ between textures.
+	public static string Headers(string rcoPath) {
+		byte[] m = File.ReadAllBytes(rcoPath);
+		var r = new System.Text.StringBuilder();
+		int oi = (int)U32(m, IDINT), on = (int)U32(m, IDINT + 4);
+		for (int i = 0; i + 8 <= on; i += 8) {
+			int el = (int)U32(m, oi + i);
+			if (el == 0) continue;
+			byte[] g;
+			try { g = ByElement(m, el); } catch { continue; }
+			string head = BitConverter.ToString(g, 0x10, 0x70).Replace("-", "");
+			string pal = BitConverter.ToString(g, 0x1980, 0x50).Replace("-", "");
+			int used = 0;
+			for (int k = 0; k < 256; k++) if (U32(g, 0x19D0 + k * 4) != 0) used = k + 1;
+			int maxIdx = 0;
+			for (int k = 0x80; k < 0x80 + 6400; k++) maxIdx = Math.Max(maxIdx, g[k]);
+			r.AppendFormat("{0:X8} len {1} head {2} pal {3} palUsed {4} maxIndex {5}\n", U32(m, oi + i + 4), g.Length,
+			               head, pal, used, maxIdx);
+		}
+		return r.ToString();
+	}
+
 	static byte[] ByElement(byte[] rco, int el) {
 		uint[] src = Attr(rco, el, -1, 8);
 		return Unzlib(rco, (int)U32(rco, FILES) + (int)src[0], (int)src[1]);

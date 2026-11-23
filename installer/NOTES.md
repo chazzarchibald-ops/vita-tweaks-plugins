@@ -231,3 +231,12 @@ Learned the hard way, on a retail 3.65 console:
 - The loader call was found from a dump of SceSettings' segment 0 (MOVW/MOVT
   of the path's address at +0x844, the call at +0x152C on 3.65), disassembled
   with `arm-vita-eabi-objdump -b binary -Mforce-thumb`.
+- The freezes on reopening Settings (whole console, forced power-off) turned
+  out not to be ours: Storage Turbo 0.4.0's own `ur0:data/turbostorage/user.log`
+  shows its Settings module (`storageturbo_settings.suprx`) logging its first
+  line and never installing its hooks in 6 of 52 launches, each followed by a
+  boot. Right after that line it registers the Settings process with its kernel
+  HUD (`tsHudRegisterProc`). Our own log, flushed line by line, and a heartbeat
+  file had stopped within a second of our module_start finishing. It came after
+  quick close-and-reopen cycles. Not yet confirmed by turning its line off; if
+  it's reported, that's the evidence to send its author.

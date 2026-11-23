@@ -124,6 +124,7 @@ void log_line(const char *fmt, ...) {
 	sceClibVsnprintf(line, sizeof(line), fmt, args);
 	va_end(args);
 	sceIoWrite(fd, line, sceClibStrnlen(line, sizeof(line)));
+	sceIoSyncByFd(fd, 0); // on the card now: a freeze and a forced power-off lose nothing
 	sceIoClose(fd);
 }
 
