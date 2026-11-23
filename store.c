@@ -18,8 +18,11 @@ static const char DEFAULT_CONFIG[] =
 	"# probe=0 stops the up-front check of the other Settings pages. Plugin pages are then\n"
 	"# listed from the launch after you first open the page they are on.\n"
 	"probe=1\n"
-	"# log=0 stops log.txt being written. Also a switch at the top of Tweaks/Plugins.\n"
+	"# log=0 stops log.txt being written. Also a switch in Tweaks/Plugins Settings.\n"
 	"log=1\n"
+	"# reorder=0 leaves plugins that replace a whole Settings page (YAMT) where they are in the\n"
+	"# taiHEN config. Also a switch in Tweaks/Plugins Settings.\n"
+	"reorder=1\n"
 	"#\n"
 	"# log.txt lists every entry found, with its id. To fix one that's in the wrong place:\n"
 	"#   move=<id>  put it in Tweaks/Plugins even though it has a custom widget or looks like one of Sony's\n"
@@ -254,6 +257,8 @@ static void config_line(char *line, void *ctx) {
 		cfg->probe = line[6] != '0';
 	else if (str_starts(line, "log="))
 		cfg->log = line[4] != '0';
+	else if (str_starts(line, "reorder="))
+		cfg->reorder = line[8] != '0';
 	else if (str_starts(line, "move=") && line[5])
 		tw_idset_add(&cfg->rules.move, line + 5);
 	else if (str_starts(line, "keep=") && line[5])
@@ -275,6 +280,7 @@ void config_load(Config *cfg) {
 	cfg->enabled = 1;
 	cfg->probe = 1;
 	cfg->log = 1;
+	cfg->reorder = 1;
 	for (unsigned i = 0; i < sizeof(DEFAULT_NAMES) / sizeof(*DEFAULT_NAMES); i++)
 		set_name(cfg, DEFAULT_NAMES[i][0], str_len(DEFAULT_NAMES[i][0]), DEFAULT_NAMES[i][1]);
 
@@ -721,8 +727,9 @@ int tai_load(TaiConfig *t) {
 	return t->nlines;
 }
 
+static int tai_backed_up; // TAI_BACKUP_PATH holds the file from before this launch's first change
+
 int tai_set(TaiConfig *t, int index, int on) {
-	static int backed_up;
 	char file[sizeof(t->file)];
 	if (index < 0 || index >= t->nlines)
 		return -1;
@@ -747,9 +754,9 @@ int tai_set(TaiConfig *t, int index, int on) {
 		log_line("taiHEN config: line %d is no longer %s: left alone\n", l->number + 1, l->path);
 		return -1;
 	}
-	if (!backed_up) {
+	if (!tai_backed_up) {
 		write_file(TAI_BACKUP_PATH, tai_in, n);
-		backed_up = 1;
+		tai_backed_up = 1;
 	}
 
 	const char *rest = nl > p && nl[-1] == '\r' ? nl - 1 : nl; // keep the line's own ending
@@ -771,4 +778,97 @@ int tai_set(TaiConfig *t, int index, int on) {
 	l->on = on;
 	log_line("taiHEN config: %s line %d is now %s%s\n", t->file, l->number + 1, on ? "" : "#", l->path);
 	return 0;
+}
+
+// The line [p, e) trimmed of spaces and a trailing \r: its first character, or 0 if blank.
+static char first_char(const char *p, const char *e) {
+	while (p < e && (*p == ' ' || *p == '\t' || *p == '\r'))
+		p++;
+	return p < e ? *p : 0;
+}
+
+static int is_header(const char *p, const char *e, const char *section) {
+	while (p < e && (*p == ' ' || *p == '\t'))
+		p++;
+	while (e > p && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r'))
+		e--;
+	int n = str_len(section);
+	return (int)(e - p) == n && same_ci(p, section, n);
+}
+
+int tai_move_last(TaiConfig *t, const char *section, const char *path) {
+	char file[sizeof(t->file)];
+	int n = tai_read(file, sizeof(file));
+	if (n < 0)
+		return -1;
+	int plen = str_len(path);
+	if (tai_hidden(path, plen)) // HENkaku's and our own lines are never changed
+		return 0;
+
+	// Which lines are the section's header, the plugin's line, and the section's last plugin line.
+	const char *end = tai_in + n;
+	int number = 0, in = 0, target = -1, last = -1;
+	const char *tp = NULL, *te = NULL, *le = NULL; // the line's span with its \n, and where the last one ends
+	for (const char *p = tai_in; p < end; number++) {
+		const char *nl = p;
+		while (nl < end && *nl != '\n')
+			nl++;
+		const char *next = nl < end ? nl + 1 : nl;
+		char c = first_char(p, nl);
+		if (c == '*') {
+			if (in)
+				break;
+			in = is_header(p, nl, section);
+		} else if (in && c && c != '#') {
+			const char *start;
+			int off;
+			int len = tai_plugin(p, nl, &start, &off);
+			if (target < 0 && len == plen && !off && same_ci(start, path, plen)) {
+				target = number;
+				tp = p;
+				te = next;
+			}
+			last = number;
+			le = next;
+		}
+		p = next;
+	}
+	if (target < 0 || target == last)
+		return 0;
+
+	if (!tai_backed_up) {
+		write_file(TAI_BACKUP_PATH, tai_in, n);
+		tai_backed_up = 1;
+	}
+	// Everything up to the line, what came between it and the last plugin line, the
+	// line itself (given an ending if the file ended without one), and the rest.
+	int pos = 0, tlen = (int)(te - tp);
+	sceClibMemcpy(tai_out, tai_in, tp - tai_in);
+	pos += (int)(tp - tai_in);
+	sceClibMemcpy(tai_out + pos, te, le - te);
+	pos += (int)(le - te);
+	if (le == end && (le == tai_in || le[-1] != '\n'))
+		tai_out[pos++] = '\n';
+	sceClibMemcpy(tai_out + pos, tp, tlen);
+	pos += tlen;
+	if (tp[tlen - 1] != '\n') // it had none: it ended the file, so the last line can't be after it
+		return -1;
+	sceClibMemcpy(tai_out + pos, le, end - le);
+	pos += (int)(end - le);
+
+	int ret = write_file(file, tai_out, pos);
+	if (ret != pos) {
+		write_file(file, tai_in, n);
+		log_line("taiHEN config: writing %s failed (0x%08X)\n", file, ret);
+		return -1;
+	}
+	// The switches under taiHEN Plugins find their lines by number: keep them right.
+	if (str_eq(file, t->file))
+		for (int i = 0; i < t->nlines; i++) {
+			if (t->line[i].number == target)
+				t->line[i].number = last;
+			else if (t->line[i].number > target && t->line[i].number <= last)
+				t->line[i].number--;
+		}
+	return 1;
 }

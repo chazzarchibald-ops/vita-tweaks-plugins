@@ -51,17 +51,18 @@ With Tweaks/Plugins first under `*NPXS10015`, the other plugins there edit Setti
 - **YAMT goes last.** It replaces the whole Devices page with its own copy, so a plugin that adds to Devices before it (Bluetooth Turbo) loses its row. Listed last, YAMT runs first and the others add to its copy. The installer does this for you.
 - **Storage Turbo goes below Engram.** It leaves the System page alone once that page is bigger than 16 KB, and Engram makes it bigger, so Storage Turbo has to see the page first.
 
-The log lists the plugins in the order they run (`page XML hooks`), and says when a plugin replaces a whole page and which plugins lose their rows to it.
+The log lists the plugins in the order they run (`page XML hooks`), and says when a plugin replaces a whole page and which plugins lose their rows to it. With **Reorder Page Replacers** on, Tweaks/Plugins also moves such a plugin's line itself; reboot afterwards.
 
 ## In Settings
 
-At the top of **Tweaks/Plugins**, above your plugins:
+At the bottom of **Tweaks/Plugins**, below your plugins, is **Tweaks/Plugins Settings**:
 
 | Row | |
 |---|---|
 | **Write Log** | Turns `ur0:data/tweaks/log.txt` on or off |
-| **Tweaks/Plugins Settings → Plugins in Settings** | A switch for each plugin page found. On: it's listed in Tweaks/Plugins. Off: it stays where its plugin put it. Applies the next time Settings opens |
-| **Tweaks/Plugins Settings → taiHEN Plugins** | A **Reboot** button, then your taiHEN config, one page per section (`*KERNEL`, `*main`, `*NPXS10015`, ...), with a switch for each plugin line. Off puts a `#` straight in front of the line (`#ur0:tai/plugin.suprx`); on takes it away |
+| **Reorder Page Replacers** | On (the default): when a plugin that replaces a whole page, such as YAMT, isn't the first to edit it, its line is moved to the bottom of `*NPXS10015` in your taiHEN config, so it goes first from the next reboot. See [Plugin order](#plugin-order) |
+| **Plugins in Settings** | A switch for each plugin page found. On: it's listed in Tweaks/Plugins. Off: it stays where its plugin put it. Applies the next time Settings opens |
+| **taiHEN Plugins** | A **Reboot** button, then your taiHEN config, one page per section (`*KERNEL`, `*main`, `*NPXS10015`, ...), with a switch for each plugin line. Off puts a `#` straight in front of the line (`#ur0:tai/plugin.suprx`); on takes it away |
 
 About the taiHEN switches:
 

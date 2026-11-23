@@ -189,3 +189,15 @@ need: it skips a System page over 16 KB, so it must be below Engram.
   config with a C# copy of the logic; the VPK is built, not yet run on a
   console. The Engram installer doesn't need this: Engram isn't first in the
   section.
+- Plugin, the commit after: Tweaks/Plugins Settings moved below the plugin
+  list (`tw_build_root` now writes `extra` before `head`), and Write Log moved
+  into it. New switch there, **Reorder Page Replacers** (`reorder=` in
+  `ur0:data/tweaks/config.txt`, on by default): when the probe finds a page
+  replacer that doesn't run first, `tai_move_last` in `store.c` moves its line
+  (the module's own path, so `ux0:` lines work too) to after the last plugin
+  line of `*NPXS10015`, keeping the line endings, backing up the config as
+  `tai_set` does, and fixing the line numbers the taiHEN switches use. Turned
+  on mid-launch, it moves what that launch's probe found. A reboot applies it.
+  The splice was checked with a C# copy on a real config (CRLF and LF, a file
+  without a final newline); not yet run on a console. The README screenshots
+  show the old layout.

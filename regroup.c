@@ -332,11 +332,12 @@ int tw_build_root(const char *xml, int size, const tw_block_t *blocks, int nbloc
 
 	if (put_without(xml, 0, ins, blocks, nblocks, out, out_size, &pos) < 0) return -1;
 	if (put(out, out_size, &pos, g_list_open, sizeof(g_list_open) - 1) < 0) return -1;
-	if (put(out, out_size, &pos, head, head_len) < 0) return -1;
+	// The plugins first, then our own rows (Tweaks/Plugins Settings) below them.
 	if (put(out, out_size, &pos, extra, extra_len) < 0) return -1;
 	if (extra_len == 0 &&
 			put(out, out_size, &pos, g_list_empty, sizeof(g_list_empty) - 1) < 0)
 		return -1;
+	if (put(out, out_size, &pos, head, head_len) < 0) return -1;
 	if (put(out, out_size, &pos, g_list_close, sizeof(g_list_close) - 1) < 0) return -1;
 	if (put_without(xml, ins, size, blocks, nblocks, out, out_size, &pos) < 0) return -1;
 	return pos;

@@ -65,9 +65,9 @@ void tw_tag_attr(const char *tag, int len, const char *name, char *out, int out_
 int tw_has(const char *text, int len, const char *needle);
 
 // Writes the root menu with the movable `blocks` removed and a "Tweaks/Plugins"
-// submenu inserted right after HENkaku's row. The submenu holds `head` (our own
-// rows), then `extra` (every plugin entry for the list, the removed blocks among
-// them, as the caller wants them shown), or a note that there are none. Returns
+// submenu inserted right after HENkaku's row. The submenu holds `extra` (every plugin
+// entry for the list, the removed blocks among them, as the caller wants them
+// shown), or a note that there are none, then `head` (our own rows). Returns
 // the output size, or -1 if out is too small.
 int tw_build_root(const char *xml, int size, const tw_block_t *blocks, int nblocks,
                   const char *head, int head_len, const char *extra, int extra_len,

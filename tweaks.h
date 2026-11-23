@@ -31,6 +31,7 @@ typedef struct {
 	int enabled;
 	int probe; // 0: never check the other pages up front (probe=0)
 	int log;   // 0: write no log.txt (log=0)
+	int reorder; // 0: leave plugins that replace a whole page where they are (reorder=0)
 	tw_rules_t rules;
 	// name=<id>:<title> lines: what an entry is called in Tweaks/Plugins
 	int names;
@@ -73,6 +74,9 @@ typedef struct {
 int tai_load(TaiConfig *tai);
 // Turns one line on or off in the file. Returns 0 if it was written.
 int tai_set(TaiConfig *tai, int index, int on);
+// Moves the active line for `path` to after the last plugin line of `section`
+// ("*NPXS10015"). Returns 1 if moved, 0 if it was last already or isn't there, -1 on error.
+int tai_move_last(TaiConfig *tai, const char *section, const char *path);
 
 // The fallback for when probing can't find Sony's pages: entries that plugins
 // put on other pages are remembered here the first time their page opens, and

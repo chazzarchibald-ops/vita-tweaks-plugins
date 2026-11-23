@@ -450,10 +450,10 @@ static int chain_n;
 // The plugin module that carries a whole copy of `plugin`'s page: a
 // <system_settings plugin="..."> in its memory. Settings' own modules hold
 // Sony's copies and are skipped. Plugins that only splice carry rows, not pages.
-static const char *page_carrier(const char *plugin) {
+static const char *page_carrier(const char *plugin, const char **path) {
 	static SceUID ids[128];
 	static SceKernelModuleInfo info;
-	static char found[32];
+	static char found[32], found_path[TAI_PATH_LEN];
 	char attr[64];
 	sceClibSnprintf(attr, sizeof(attr), "plugin=\"%s\"", plugin);
 	SceUID self = sceKernelGetModuleIdByAddr((void *)page_carrier);
@@ -478,6 +478,8 @@ static const char *page_carrier(const char *plugin) {
 				if (gt && mem_find(p, gt, attr) && mem_find(gt, end - gt > STOCK_PAGE_MAX ? gt + STOCK_PAGE_MAX : end,
 				                                            "</system_settings>")) {
 					sceClibSnprintf(found, sizeof(found), "%s", info.module_name);
+					sceClibSnprintf(found_path, sizeof(found_path), "%s", info.path);
+					*path = found_path;
 					return found;
 				}
 			}
@@ -486,11 +488,43 @@ static const char *page_carrier(const char *plugin) {
 	return NULL;
 }
 
+// The files of plugins found replacing a page without running first, this launch.
+#define MISPLACED_MAX 4
+static char misplaced[MISPLACED_MAX][TAI_PATH_LEN];
+static int nmisplaced;
+
+static void note_misplaced(const char *path) {
+	if (!path || !path[0] || nmisplaced == MISPLACED_MAX)
+		return;
+	for (int i = 0; i < nmisplaced; i++)
+		if (str_eq(misplaced[i], path))
+			return;
+	sceClibSnprintf(misplaced[nmisplaced++], TAI_PATH_LEN, "%s", path);
+}
+
+static TaiConfig tai;
+
+// Reorder Page Replacers: moves each such plugin's line to the bottom of
+// *NPXS10015, so that from the next reboot it runs first (with Tweaks/Plugins
+// first in the section, the others run from the bottom line up).
+static void reorder_replacers(void) {
+	for (int i = 0; i < nmisplaced; i++) {
+		int r = tai_move_last(&tai, "*" SETTINGS_TITLE_ID, misplaced[i]);
+		if (r > 0)
+			log_line("Reorder Page Replacers: moved %s to the bottom of *" SETTINGS_TITLE_ID
+			         " in %s. Reboot to apply\n", misplaced[i], tai.file);
+		else if (r < 0)
+			log_line("Reorder Page Replacers: couldn't move %s's line\n", misplaced[i]);
+	}
+	nmisplaced = 0;
+}
+
 // A probed page came back without the mark it went out with: some plugin swapped
 // in its own copy, and whatever the plugins before it had added is gone. That's
 // harmless only when it runs first.
 static void report_replaced(const char *plugin) {
-	const char *who = page_carrier(plugin);
+	const char *path = NULL;
+	const char *who = page_carrier(plugin, &path);
 	int pos = -1;
 	for (int i = 0; who && i < chain_n; i++)
 		if (str_eq(chain_mods[i], who))
@@ -505,7 +539,9 @@ static void report_replaced(const char *plugin) {
 		for (int i = 0; i < pos; i++)
 			log_line(" %s", chain_mods[i]);
 		log_line(". Their entries on this page are lost. Fix: move %s's line to the bottom of *" SETTINGS_TITLE_ID
-		         " in the taiHEN config, keeping tweaks.suprx first, and reboot\n", who);
+		         " in the taiHEN config, keeping tweaks.suprx first, and reboot%s\n", who,
+		         cfg.reorder ? " (Reorder Page Replacers is on: done below)" : ", or turn on Reorder Page Replacers");
+		note_misplaced(path);
 		return;
 	}
 	log_line("probe %s: a plugin replaces this whole page%s%s. Entries the plugins before it add here are lost; "
@@ -529,9 +565,11 @@ static void probe_capture(const char *xml, int size) {
 
 // ---- our own rows ----
 //
-// At the top of Tweaks/Plugins, above the plugins:
-//   Write Log                  a switch
+// At the bottom of Tweaks/Plugins, below the plugins:
 //   Tweaks/Plugins Settings
+//     Write Log                a switch
+//     Reorder Page Replacers   a switch: move the line of a plugin that swaps a
+//                              whole page to the end of *NPXS10015 (report_replaced)
 //     Plugins in Settings      a switch per plugin entry found: listed here, or left in place
 //     taiHEN Plugins           the taiHEN config's sections, and a switch per plugin line
 // The switches are toggle_switch rows with keys under CATEGORY. That isn't in the
@@ -540,8 +578,6 @@ static void probe_capture(const char *xml, int size) {
 
 #define CATEGORY "/CONFIG/TWEAKSPLUGINS"
 #define REBOOT_BUTTON "tw_reboot" // see on_button
-
-static TaiConfig tai;
 
 // Appends formatted text, or sets *pos to -1 for good once it doesn't fit.
 static void xml_put(Mem *m, int *pos, const char *fmt, ...) {
@@ -574,9 +610,11 @@ static int build_own_rows(Mem *rows) {
 		return 0;
 	int pos = 0;
 	xml_put(rows, &pos,
+	        "<setting_list id=\"tw_settings\" title=\"tw_t_settings\" icon=\"tex_spanner\">\n"
 	        "<toggle_switch id=\"tw_log\" title=\"tw_t_log\" icon=\"tex_spanner\" hint=\"tw_h_log\" key=\"" CATEGORY
 	        "/log\"/>\n"
-	        "<setting_list id=\"tw_settings\" title=\"tw_t_settings\" icon=\"tex_spanner\">\n"
+	        "<toggle_switch id=\"tw_reorder\" title=\"tw_t_reorder\" icon=\"tex_spanner\" hint=\"tw_h_reorder\" key=\""
+	        CATEGORY "/reorder\"/>\n"
 	        "<setting_list id=\"tw_found\" title=\"tw_t_found\" icon=\"tex_spanner\">\n"
 	        "<label id=\"tw_found_note\" title=\"tw_n_found_t\" description=\"tw_n_found\"/>\n");
 	for (int i = 0; i < nfound; i++) {
@@ -639,6 +677,8 @@ static int setting_get(const char *name) {
 	int i;
 	if (str_eq(name, "log"))
 		return cfg.log;
+	if (str_eq(name, "reorder"))
+		return cfg.reorder;
 	if ((i = key_index(name, "mv_", nfound)) >= 0)
 		return found[i].shown;
 	if ((i = key_index(name, "tai_", tai.nlines)) >= 0)
@@ -654,6 +694,12 @@ static void setting_set(const char *name, int value) {
 		config_set("log", value);
 		log_enable(value);
 		log_line("log turned on in Settings\n");
+	} else if (str_eq(name, "reorder")) {
+		cfg.reorder = value;
+		config_set("reorder", value);
+		log_line("Reorder Page Replacers turned %s in Settings\n", value ? "on" : "off");
+		if (value)
+			reorder_replacers();
 	} else if ((i = key_index(name, "mv_", nfound)) >= 0) {
 		// Takes effect when the top menu is next built: the next time Settings opens.
 		found[i].shown = value;
@@ -693,6 +739,8 @@ static void edit_root(void *out, void **buf, int *size, void *a4, Mem *done) {
 	guard_step("reading the taiHEN config");
 	tai_load(&tai);
 	log_line("taiHEN config %s: %d plugin lines in %d sections\n", tai.file, tai.nlines, tai.nsections);
+	if (cfg.reorder)
+		reorder_replacers();
 
 	guard_step("building the new top menu");
 	Mem rows;
@@ -825,6 +873,12 @@ static const char *text_for(const char *id) {
 	if (str_eq(id, "tw_h_log"))
 		return "Records what Tweaks/Plugins finds each time Settings opens, in ur0:data/tweaks/log.txt. "
 		       "Leave it on if you want to report a problem.";
+	if (str_eq(id, "tw_t_reorder"))
+		return "Reorder Page Replacers";
+	if (str_eq(id, "tw_h_reorder"))
+		return "Some plugins, such as YAMT, replace a whole Settings page with their own copy, which drops what "
+		       "other plugins added to it. On: such a plugin's line is moved to the bottom of *NPXS10015 in the "
+		       "taiHEN config, so it goes first. Takes effect after a reboot.";
 	if (str_eq(id, "tw_t_settings"))
 		return "Tweaks/Plugins Settings";
 	if (str_eq(id, "tw_t_found"))
