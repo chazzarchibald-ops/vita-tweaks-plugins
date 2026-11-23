@@ -32,6 +32,7 @@ typedef struct {
 	int probe; // 0: never check the other pages up front (probe=0)
 	int log;   // 0: write no log.txt (log=0)
 	int reorder; // 0: leave plugins that replace a whole page where they are (reorder=0)
+	int ownicons; // 0: no RCO copy and no path rewrite; our icons show as the spanner (ownicons=0)
 	tw_rules_t rules;
 	// name=<id>:<title> lines: what an entry is called in Tweaks/Plugins
 	int names;

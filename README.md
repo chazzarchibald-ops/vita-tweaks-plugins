@@ -46,7 +46,7 @@ To remove it, delete the line and reboot.
 
 ### Icons
 
-Settings draws the icons on its pages from the textures in `vs0:app/NPXS10015/system_settings_plugin.rco`, picked by name. The first time Settings opens, Tweaks/Plugins makes a copy of that file in `ur0:data/tweaks/` with its six icons added, and points Settings at the copy. The file on `vs0:` is never changed. The copy is made from your console's own file, so it matches your firmware, and it's made again if that file ever changes (`system_settings_plugin.stamp` records which one it came from). Delete both files to have them made again; if the copy can't be made, the log says why and Tweaks/Plugins' own icons show as the spanner.
+Settings draws the icons on its pages from the textures in `vs0:app/NPXS10015/system_settings_plugin.rco`, picked by name. The first time Settings opens, Tweaks/Plugins makes a copy of that file in `ur0:data/tweaks/` with its six icons added, and points Settings at the copy. The file on `vs0:` is never changed. The copy is made from your console's own file, so it matches your firmware, and it's made again if that file ever changes (`system_settings_plugin.stamp` records which one it came from). Delete both files to have them made again; if the copy can't be made, the log says why and Tweaks/Plugins' own icons show as the spanner. `ownicons=0` in `ur0:data/tweaks/config.txt` turns this off.
 
 The icons themselves are drawn by `installer/design/RcoIcon.cs` (`make_rco_icon.ps1`), which also writes `rco_icons.h`.
 

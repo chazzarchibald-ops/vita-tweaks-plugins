@@ -1242,60 +1242,85 @@ static void *get_text_patched(void *arg, char **id) {
 	return TAI_CONTINUE(void *, text_ref, arg, id);
 }
 
-// Our own icon. Settings' top menu takes its icons from the textures in
-// vs0:app/NPXS10015/system_settings_plugin.rco, by name. A copy of that file
-// with one texture added, tex_tweaks, can sit at RCO_COPY. Settings hands Paf
-// that path when it loads its plugin, so where the path is text in Settings'
-// own memory, it's rewritten to the copy's (shorter) path with taiInjectData:
-// a change to the Settings process alone. Paf itself is never hooked: Paf is
-// shared with the home screen, and a hook in it crashed the console when the
-// home screen saved a screenshot or Settings was left with the PS button.
-// Without the copy, or without the path to rewrite, the row keeps tex_spanner.
+// Our own icons. Settings' pages take their icons from the textures in
+// vs0:app/NPXS10015/system_settings_plugin.rco, by name. rco.c makes a copy of
+// it with ours added, at RCO_COPY. Settings loads that RCO by handing Paf a
+// plugin's init parameters, the RCO's path among them, through its import of
+// ScePafToplevel's plugin loader (lib 0x4D9A9DD0, NID 0xF702E40A; on 3.65 the
+// call is in SceSettings at +0x152C, with the parameters on its stack). Our hook
+// on that import finds the path in the parameters and writes the copy's path
+// (shorter) into the same string buffer, so Paf loads the copy.
+//
+// Two ways that worked and are not to be used again: a hook on ScePaf's own
+// sceIoOpen (Paf is shared with the home screen, which then crashed on the next
+// screenshot or PS button), and taiInjectData on the path string in SceSettings
+// (the console froze now and then on reopening Settings, before it loaded anything).
 #define RCO_ORIGINAL "vs0:app/NPXS10015/system_settings_plugin.rco"
 #define RCO_COPY DATA_DIR "/system_settings_plugin.rco"
-static SceUID rco_inject = -1;
+#define LIB_SCEPAFTOPLEVEL_PLUGIN 0x4D9A9DD0
+#define NID_LOAD_PLUGIN 0xF702E40A
+#define PLUGIN_PARAM_SCAN 0x80 // bytes of the init parameters searched for the path
+static SceUID plugin_hook = -1;
+static tai_hook_ref_t plugin_ref;
+static int rco_made, rco_ready, rco_said;
+
+// The string's buffer, if p points at a string object (buffer, length) holding RCO_ORIGINAL.
+static char *rco_string_at(void *p) {
+	char *data = *(char **)p;
+	uint32_t len = *(uint32_t *)((char *)p + 4);
+	if ((uintptr_t)data < 0x80000000u || (uintptr_t)data >= 0xE0000000u || len != sizeof(RCO_ORIGINAL) - 1)
+		return NULL;
+	return sceClibMemcmp(data, RCO_ORIGINAL, sizeof(RCO_ORIGINAL)) == 0 ? data : NULL;
+}
+
+static int load_plugin_patched(void *param, void *a1, int a2, int a3) {
+	if (rco_ready && param && (uintptr_t)param >= 0x80000000u && (uintptr_t)param < 0xE0000000u) {
+		for (int off = 0; off + 8 <= PLUGIN_PARAM_SCAN; off += 4) {
+			char *data = rco_string_at((char *)param + off);
+			if (!data)
+				continue;
+			// Same buffer, shorter text: Paf frees the buffer itself later.
+			sceClibMemcpy(data, RCO_COPY, sizeof(RCO_COPY));
+			*(uint32_t *)((char *)param + off + 4) = sizeof(RCO_COPY) - 1;
+			if (!rco_said++)
+				log_line("icon: Settings loads its RCO from " RCO_COPY " (path at +0x%X of its plugin parameters)\n", off);
+			break;
+		}
+	}
+	return TAI_CONTINUE(int, plugin_ref, param, a1, a2, a3);
+}
 
 static void setup_rco(void) {
+	if (!cfg.ownicons) {
+		log_line("icon: ownicons=0 in " CONFIG_PATH ": Settings' own RCO, our icons as the spanner\n");
+		return;
+	}
 	// The copy, made (again) if it's missing or the console's own file has changed.
 	int made = rco_build(RCO_ORIGINAL, RCO_COPY);
-	guard_step("pointing Settings at our icons");
 	if (made < 0) {
 		log_line("icon: couldn't make " RCO_COPY " (%d): our icons show as the spanner\n", made);
 		return;
 	}
 	if (made > 0)
 		log_line("icon: made " RCO_COPY " from " RCO_ORIGINAL ", with our %d icons\n", rco_icon_count());
-	static SceUID ids[128];
-	static SceKernelModuleInfo info;
-	static const char copy[sizeof(RCO_ORIGINAL)] = RCO_COPY; // zero-filled to the original's length
-	SceSize num = sizeof(ids) / sizeof(*ids);
-	int names = 0;
-	if (sceKernelGetModuleList(0xFF, ids, &num) < 0)
+	rco_made = 1; // hook_rco() hooks the loader once the settings core has loaded
+}
+
+// Settings' imports from Paf are only resolved by the time its settings core
+// loads (taiHEN says 0x9001000A before that; the XML hooks wait for it too), and
+// the RCO is loaded well after that, when the first page is built.
+static void hook_rco(void) {
+	if (!rco_made || plugin_hook >= 0)
 		return;
-	for (SceSize i = 0; i < num && rco_inject < 0; i++) {
-		sceClibMemset(&info, 0, sizeof(info));
-		info.size = sizeof(info);
-		if (sceKernelGetModuleInfo(ids[i], &info) < 0 || !str_contains(info.path, "NPXS10015"))
-			continue;
-		for (int s = 0; s < 4 && rco_inject < 0; s++) {
-			const char *seg = (const char *)info.segments[s].vaddr, *end = seg + info.segments[s].memsz;
-			if (!seg || !info.segments[s].memsz)
-				continue;
-			const char *p = mem_find(seg, end, RCO_ORIGINAL "");
-			if (p && p + sizeof(RCO_ORIGINAL) <= end && p[sizeof(RCO_ORIGINAL) - 1] == '\0') {
-				rco_inject = taiInjectData(ids[i], s, (uint32_t)(p - seg), copy, sizeof(copy));
-				log_line("icon: %s segment %d +0x%X holds the RCO path; rewritten to " RCO_COPY ": 0x%08X\n",
-				         info.module_name, s, (unsigned)(p - seg), rco_inject);
-				break;
-			}
-			// Not whole: note where the file name is, to see how the path is put together.
-			for (const char *q = seg; names < 4 && (q = mem_find(q, end, "system_settings_plugin")); q++, names++)
-				log_line("icon: %s segment %d +0x%X: \"%.40s\"\n", info.module_name, s, (unsigned)(q - seg), q);
-		}
+	guard_step("pointing Settings at our icons");
+	plugin_hook = taiHookFunctionImport(&plugin_ref, "SceSettings", LIB_SCEPAFTOPLEVEL_PLUGIN, NID_LOAD_PLUGIN,
+	                                    load_plugin_patched);
+	if (plugin_hook < 0) {
+		log_line("icon: no hook on Settings' plugin loader (0x%08X): our icons show as the spanner\n", plugin_hook);
+		return;
 	}
-	if (rco_inject < 0)
-		log_line("icon: no whole RCO path to rewrite; the row keeps tex_spanner\n");
-	rco_copy = rco_inject >= 0;
+	rco_ready = 1;
+	rco_copy = 1;
 }
 
 static void core_loaded(SceUID ret, const char *path) {
@@ -1304,6 +1329,7 @@ static void core_loaded(SceUID ret, const char *path) {
 	core_hooked = 1;
 	guard_step("hooking the settings core");
 	hook_xml();
+	hook_rco();
 	text_hook = taiHookFunctionImport(&text_ref, "SceSystemSettingsCore", LIB_SCEPAFTOPLEVEL, NID_GET_TEXT,
 	                                  get_text_patched);
 	get_hook = taiHookFunctionImport(&get_ref, "SceSystemSettingsCore", LIB_SCEREGMGR, NID_REG_GET_INT,
@@ -1489,7 +1515,6 @@ int module_stop(SceSize args, void *argp) {
 	release(&xml_hook[0], xml_ref[0]);
 	release(&load_hook[1], load_ref[1]);
 	release(&load_hook[0], load_ref[0]);
-	if (rco_inject >= 0)
-		taiInjectRelease(rco_inject);
+	release(&plugin_hook, plugin_ref);
 	return SCE_KERNEL_STOP_SUCCESS;
 }

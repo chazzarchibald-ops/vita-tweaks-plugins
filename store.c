@@ -25,6 +25,7 @@ static const char DEFAULT_CONFIG[] =
 	"reorder=1\n"
 	"# The Icons page in Tweaks/Plugins Settings writes these: icon=<texture> for Tweaks/Plugins' row\n"
 	"# on Settings' first page, iconof=<id>:<texture> for a plugin's entry in Tweaks/Plugins.\n"
+	"# ownicons=0 leaves Settings' own icon file in use: Tweaks/Plugins' six icons show as the spanner.\n"
 	"#\n"
 	"# log.txt lists every entry found, with its id. To fix one that's in the wrong place:\n"
 	"#   move=<id>  put it in Tweaks/Plugins even though it has a custom widget or looks like one of Sony's\n"
@@ -284,6 +285,8 @@ static void config_line(char *line, void *ctx) {
 		cfg->log = line[4] != '0';
 	else if (str_starts(line, "reorder="))
 		cfg->reorder = line[8] != '0';
+	else if (str_starts(line, "ownicons="))
+		cfg->ownicons = line[9] != '0';
 	else if (str_starts(line, "icon=") && !str_contains(line + 5, "\"") && !str_contains(line + 5, "<") &&
 	         !str_contains(line + 5, ">") && !str_contains(line + 5, "&"))
 		str_copy(cfg->icon, sizeof(cfg->icon), line + 5, str_len(line + 5));
@@ -319,6 +322,7 @@ void config_load(Config *cfg) {
 	cfg->probe = 1;
 	cfg->log = 1;
 	cfg->reorder = 1;
+	cfg->ownicons = 1;
 	for (unsigned i = 0; i < sizeof(DEFAULT_NAMES) / sizeof(*DEFAULT_NAMES); i++)
 		set_name(cfg, DEFAULT_NAMES[i][0], str_len(DEFAULT_NAMES[i][0]), DEFAULT_NAMES[i][1]);
 

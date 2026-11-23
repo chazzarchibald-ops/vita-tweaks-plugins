@@ -209,9 +209,11 @@ named by the first 4 bytes of SHA-1 of the name (big-endian); each is an 80 x 80
 INDEX8 GIM, zlib-compressed. `rco.c` makes `ur0:data/tweaks/system_settings_plugin.rco`
 from the console's own file with six more (`rco_icons.h`, made by
 `installer/design/make_rco_icon.ps1` from `RcoIcon.cs`), remade when the stamp
-(size, FNV-1a sum, `RCO_ICONS_VERSION`) no longer matches. At module_start the
-path string in SceSettings' segment 0 is rewritten to the copy's with
-`taiInjectData`, which affects Settings alone.
+(size, FNV-1a sum, `RCO_ICONS_VERSION`) no longer matches. Settings loads the RCO
+by passing Paf's plugin loader (ScePafToplevel 0x4D9A9DD0, NID 0xF702E40A, a
+SceSettings import) init parameters with the path as a string object at +0x2C;
+our hook on that import, installed when the settings core loads (0x9001000A
+before then), writes the copy's path into the same buffer.
 
 Learned the hard way, on a retail 3.65 console:
 - An `icon=` that isn't a texture name (file paths in any form) gives a blank
@@ -221,8 +223,11 @@ Learned the hard way, on a retail 3.65 console:
   press. Never hook ScePaf.
 - Icons page: a `<list>` per row, values are numbers, so `setting_set` handles
   `ic_` keys before turning values into on/off.
-- Twice, Settings froze on opening (green screen, forced shutdown), stopped
-  before the settings core loaded, i.e. before any icon code runs after
-  module_start. Not seen again in many launches since. Guard steps are now
-  synced to the card and every module load is recorded in them, so another
-  freeze will say where.
+- `taiInjectData` on the path string in SceSettings worked, but now and then
+  the whole console froze on reopening Settings, before it loaded any module
+  (three times). With it off (`ownicons=0`) it never froze; it was replaced by
+  the loader hook. Guard steps are synced to the card and record every module
+  load, so a freeze says where.
+- The loader call was found from a dump of SceSettings' segment 0 (MOVW/MOVT
+  of the path's address at +0x844, the call at +0x152C on 3.65), disassembled
+  with `arm-vita-eabi-objdump -b binary -Mforce-thumb`.
