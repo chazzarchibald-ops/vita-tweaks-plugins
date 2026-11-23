@@ -162,3 +162,30 @@ installers on 19 November 2026: `gfx`, `liquid`, `lookup`, `package`,
 `sha256`, `headbin`. A fix to one of them on either side most likely belongs
 on the other too. `main.c` is where they differ: the plugin, its config lines
 and the menu.
+
+## 23 November 2026: plugin order, from issue #5 (Bluetooth Turbo)
+
+Bluetooth Turbo's page went missing whenever YAMT was installed. The cause is
+order, not a limit: YAMT's page hook swaps the whole Devices page for its own
+copy (`plugin/user*/user.c` in yamt-vita, it checks `xml_buf+85`), so any
+plugin that edits Devices before YAMT runs loses its row. With `tweaks.suprx`
+first under `*NPXS10015`, our two load hooks make the other plugins' page
+hooks run in the reverse of their order in the section, so a YAMT line high
+up runs last. Listed last, YAMT runs first. Storage Turbo has the opposite
+need: it skips a System page over 16 KB, so it must be below Engram.
+
+- `4598591` (plugin): before probing, the log lists the load and page XML
+  hook chains in the order they run, by module name. Seen on a retail 3.65
+  console: it showed exactly the order worked out above.
+- Plugin, next commit: each probed page goes out as a copy with
+  `<!-- tweaks probe -->` after its last line. A page that comes back without
+  it was swapped whole; the plugin that carries a copy of that page in its
+  memory is named, and if it doesn't run first the log says which plugins lose
+  their rows and to move its line to the bottom. Built, not yet run on a
+  console.
+- Installer, same commit: after putting our line first, it moves an active
+  `yamt.suprx` line to the end of `*NPXS10015` (only there: without us in a
+  section the natural order already suits YAMT). Checked against a real
+  config with a C# copy of the logic; the VPK is built, not yet run on a
+  console. The Engram installer doesn't need this: Engram isn't first in the
+  section.

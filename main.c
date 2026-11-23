@@ -253,6 +253,9 @@ typedef struct {
 } StockPage;
 
 static StockPage stock[STOCK_MAX];
+// Follows each probed page, to tell a page another plugin edited from one it replaced.
+#define PROBE_MARK "<!-- tweaks probe -->"
+static const char *module_of(const void *addr);
 static tw_rules_t no_rules;
 static int can_probe;        // our acting XML hook is the last in the chain
 static const char *no_probe; // why probing is off, when it is
@@ -260,6 +263,7 @@ static struct {
 	int active;
 	const StockPage *page; // the page being probed
 	int seen;              // whether the probe reached our hook
+	int marked;            // whether the page went out with PROBE_MARK after it
 } probe;
 
 static const char *mem_find(const char *p, const char *end, const char *s) {
@@ -380,6 +384,14 @@ static int probe_pages(void *out, void *a4) {
 	if (!chain || count == 0)
 		return 0;
 
+	// Each page goes out as a copy with a mark after its last line. Plugins that
+	// splice keep everything around their rows, so the mark comes back; one that
+	// swaps the whole page for its own copy (YAMT does Devices) drops it, and with
+	// it whatever the plugins before it in the chain had added. Nothing looks at
+	// the end of a page, and a probe never reaches Paf.
+	Mem copy;
+	int marked = mem_alloc(&copy, STOCK_PAGE_MAX + (int)sizeof(PROBE_MARK)) >= 0;
+
 	int probed = 0;
 	for (int i = 0; i < count; i++) {
 		// HENkaku's own page is never looked at.
@@ -401,13 +413,23 @@ static int probe_pages(void *out, void *a4) {
 		probe.active = 1;
 		probe.page = &stock[i];
 		probe.seen = 0;
-		chain(out, (void *)stock[i].xml, stock[i].size, a4);
+		probe.marked = marked;
+		if (marked) {
+			int mark_len = (int)sizeof(PROBE_MARK) - 1;
+			sceClibMemcpy(copy.p, stock[i].xml, stock[i].size);
+			sceClibMemcpy(copy.p + stock[i].size, PROBE_MARK, mark_len);
+			chain(out, copy.p, stock[i].size + mark_len, a4);
+		} else {
+			chain(out, (void *)stock[i].xml, stock[i].size, a4);
+		}
 		probe.active = 0;
 		if (probe.seen)
 			probed++;
 		else
 			log_line("probe %s: never reached our hook\n", stock[i].plugin);
 	}
+	if (marked)
+		mem_free(&copy);
 	return probed;
 }
 
@@ -420,10 +442,83 @@ static int match_not_stock(const char *id, const char *title, void *ctx) {
 	return !mem_find(page->xml, page->xml + page->size, attr);
 }
 
+// The other plugins' page XML hooks, in the order they run (log_hook_chains).
+#define CHAIN_MAX 24
+static char chain_mods[CHAIN_MAX][32];
+static int chain_n;
+
+// The plugin module that carries a whole copy of `plugin`'s page: a
+// <system_settings plugin="..."> in its memory. Settings' own modules hold
+// Sony's copies and are skipped. Plugins that only splice carry rows, not pages.
+static const char *page_carrier(const char *plugin) {
+	static SceUID ids[128];
+	static SceKernelModuleInfo info;
+	static char found[32];
+	char attr[64];
+	sceClibSnprintf(attr, sizeof(attr), "plugin=\"%s\"", plugin);
+	SceUID self = sceKernelGetModuleIdByAddr((void *)page_carrier);
+	SceSize num = sizeof(ids) / sizeof(*ids);
+	if (sceKernelGetModuleList(0xFF, ids, &num) < 0)
+		return NULL;
+	for (SceSize i = 0; i < num; i++) {
+		sceClibMemset(&info, 0, sizeof(info));
+		info.size = sizeof(info);
+		if (ids[i] == self || sceKernelGetModuleInfo(ids[i], &info) < 0 || str_contains(info.path, "NPXS10015") ||
+		    !(str_contains(info.path, "ux0:") || str_contains(info.path, "ur0:") || str_contains(info.path, "uma0:")))
+			continue;
+		for (int s = 0; s < 4; s++) {
+			const char *seg = (const char *)info.segments[s].vaddr, *end = seg + info.segments[s].memsz;
+			if (!seg || !info.segments[s].memsz)
+				continue;
+			// A page's opening tag, not a search string in some plugin's code: the
+			// plugin= attribute has to be inside the tag, and a page has rows after it.
+			for (const char *p = seg; (p = mem_find(p, end, "<system_settings ")); p++) {
+				const char *limit = end - p > 512 ? p + 512 : end;
+				const char *gt = mem_find(p, limit, ">");
+				if (gt && mem_find(p, gt, attr) && mem_find(gt, end - gt > STOCK_PAGE_MAX ? gt + STOCK_PAGE_MAX : end,
+				                                            "</system_settings>")) {
+					sceClibSnprintf(found, sizeof(found), "%s", info.module_name);
+					return found;
+				}
+			}
+		}
+	}
+	return NULL;
+}
+
+// A probed page came back without the mark it went out with: some plugin swapped
+// in its own copy, and whatever the plugins before it had added is gone. That's
+// harmless only when it runs first.
+static void report_replaced(const char *plugin) {
+	const char *who = page_carrier(plugin);
+	int pos = -1;
+	for (int i = 0; who && i < chain_n; i++)
+		if (str_eq(chain_mods[i], who))
+			pos = i;
+	if (pos == 0) {
+		log_line("probe %s: %s replaces this whole page and runs first, so nothing is lost\n", plugin, who);
+		return;
+	}
+	if (pos > 0) {
+		log_line("probe %s: %s replaces this whole page, and %d plugin%s run%s before it:", plugin, who, pos,
+		         pos == 1 ? "" : "s", pos == 1 ? "s" : "");
+		for (int i = 0; i < pos; i++)
+			log_line(" %s", chain_mods[i]);
+		log_line(". Their entries on this page are lost. Fix: move %s's line to the bottom of *" SETTINGS_TITLE_ID
+		         " in the taiHEN config, keeping tweaks.suprx first, and reboot\n", who);
+		return;
+	}
+	log_line("probe %s: a plugin replaces this whole page%s%s. Entries the plugins before it add here are lost; "
+	         "its line belongs at the bottom of *" SETTINGS_TITLE_ID " in the taiHEN config\n",
+	         plugin, who ? ": " : "", who ? who : "");
+}
+
 // Our last hook's side of a probe: note what the plugins added, parse nothing.
 static void probe_capture(const char *xml, int size) {
 	const StockPage *page = probe.page;
 	probe.seen = 1;
+	if (probe.marked && !mem_find(xml, xml + size, PROBE_MARK))
+		report_replaced(page->plugin);
 	int n = tw_find_blocks(xml, size, &cfg.rules, match_not_stock, (void *)page, probe_blocks, TW_MAX_BLOCKS);
 	if (n == 0)
 		return;
@@ -801,7 +896,7 @@ static const char *module_of(const void *addr) {
 // our two. Which plugin runs before which decides who sees whose edits: a
 // plugin that swaps a whole page (YAMT does Devices) undoes every edit made
 // before it.
-static void log_chain(const char *what, const SceUID uid[2], const tai_hook_ref_t ref[2]) {
+static void log_chain(const char *what, const SceUID uid[2], const tai_hook_ref_t ref[2], int record) {
 	if (uid[0] < 0 || uid[1] < 0)
 		return;
 	struct _tai_hook_user *h = (struct _tai_hook_user *)ref[0];
@@ -817,14 +912,18 @@ static void log_chain(const char *what, const SceUID uid[2], const tai_hook_ref_
 	log_line("%s hooks, in the order they run (from our first):\n", what);
 	for (int i = 0; i < 64 && h; i++) {
 		int ours = h == (struct _tai_hook_user *)ref[0] || h == (struct _tai_hook_user *)ref[1];
-		log_line("  %d. %s%s\n", i + 1, ours ? "tweaks (ours)" : module_of(h->func), h->next ? "" : ", last");
+		const char *name = ours ? "tweaks (ours)" : module_of(h->func);
+		log_line("  %d. %s%s\n", i + 1, name, h->next ? "" : ", last");
+		if (record && !ours && chain_n < CHAIN_MAX)
+			sceClibSnprintf(chain_mods[chain_n++], sizeof(chain_mods[0]), "%s", name);
 		h = (struct _tai_hook_user *)h->next;
 	}
 }
 
 static void log_hook_chains(void) {
-	log_chain("module load", load_hook, load_ref);
-	log_chain("page XML", xml_hook, xml_ref);
+	log_chain("module load", load_hook, load_ref, 0);
+	chain_n = 0;
+	log_chain("page XML", xml_hook, xml_ref, 1);
 }
 
 // Returns 1 when this call was a probe and must not reach Paf.

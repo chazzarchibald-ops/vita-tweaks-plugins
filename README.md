@@ -25,7 +25,7 @@ Tested on retail firmware 3.65 with HENkaku (Ensō), YAMT, Storage Turbo, WiFi T
 
 Download `tweaks_installer.vpk` from [Releases](../../releases) and install it with VitaShell. Open **Tweaks/Plugins Installer** from the home screen and choose **Install or update**, then restart the Vita.
 
-The installer copies `tweaks.suprx` to `ur0:tai`, puts its line first under `*NPXS10015` in your taiHEN config (keeping a copy of the config first), and takes the line out of anywhere else. It can also check GitHub for a new version and update itself, uninstall the plugin, and show the author's other projects. Its source is in [installer](installer), and it is the [Engram](https://github.com/chazzarchibald-ops/engram-vita) installer with this plugin in it.
+The installer copies `tweaks.suprx` to `ur0:tai`, puts its line first under `*NPXS10015` in your taiHEN config (keeping a copy of the config first), moves YAMT's line to the bottom of that section if it's higher up (see [Plugin order](#plugin-order)), and takes the line out of anywhere else. It can also check GitHub for a new version and update itself, uninstall the plugin, and show the author's other projects. Its source is in [installer](installer), and it is the [Engram](https://github.com/chazzarchibald-ops/engram-vita) installer with this plugin in it.
 
 ### By hand
 
@@ -37,11 +37,21 @@ The installer copies `tweaks.suprx` to `ur0:tai`, puts its line first under `*NP
    ur0:tai/henkaku.suprx
    ...your other Settings plugins
    ```
+   If you have YAMT, put its line last in the section, as explained in [Plugin order](#plugin-order).
 3. Reboot, or use HENkaku Settings → Reload taiHEN config, and open Settings.
 
 List it under `*NPXS10015` only. `*NPXS10016` is the Settings pop-up that other apps open for a single page; Tweaks/Plugins does nothing there.
 
 To remove it, delete the line and reboot.
+
+### Plugin order
+
+With Tweaks/Plugins first under `*NPXS10015`, the other plugins there edit Settings' pages in the reverse of their order in the section: the last line goes first. For most plugins the order doesn't matter, as each adds its rows to whatever page it's given. Two need a place:
+
+- **YAMT goes last.** It replaces the whole Devices page with its own copy, so a plugin that adds to Devices before it (Bluetooth Turbo) loses its row. Listed last, YAMT runs first and the others add to its copy. The installer does this for you.
+- **Storage Turbo goes below Engram.** It leaves the System page alone once that page is bigger than 16 KB, and Engram makes it bigger, so Storage Turbo has to see the page first.
+
+The log lists the plugins in the order they run (`page XML hooks`), and says when a plugin replaces a whole page and which plugins lose their rows to it.
 
 ## In Settings
 

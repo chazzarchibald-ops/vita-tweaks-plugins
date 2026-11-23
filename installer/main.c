@@ -383,6 +383,8 @@ static bool change_config(bool (*edit)(Lines *), int *changes, const char *uncha
 	return done;
 }
 
+static bool move_yamt_last(Lines *ls, int header);
+
 // Tweaks/Plugins' line: the first under the Settings app's section, as its
 // README asks, and nowhere else. Any line of its own is taken out first, so
 // one under *NPXS10016, the Settings pop-up, where it does nothing, goes too.
@@ -398,7 +400,52 @@ static bool edit_install(Lines *ls) {
 			lines_insert(ls, ls->count, "");
 		return lines_insert(ls, ls->count, "*NPXS10015") && lines_insert(ls, ls->count, PLUGIN_LINE);
 	}
-	return lines_insert(ls, header + 1, PLUGIN_LINE);
+	return lines_insert(ls, header + 1, PLUGIN_LINE) && move_yamt_last(ls, header);
+}
+
+// YAMT swaps the whole Devices page for its own copy. With Tweaks/Plugins first,
+// the other plugins under *NPXS10015 edit pages in the reverse of their order
+// in the section, so whatever is listed below YAMT (Bluetooth Turbo, say) adds
+// its row before YAMT runs, and YAMT's copy wipes it. Listed last, YAMT runs
+// first and the others add to its copy. Only *NPXS10015 needs it: without
+// Tweaks/Plugins in a section, plugins there run in the order YAMT expects.
+static bool yamt_moved;
+
+static bool is_yamt_line(const char *line) {
+	char t[512];
+	trimmed(line, t, sizeof(t));
+	return t[0] && t[0] != '#' && t[0] != '*' && ends_with_nocase(t, "/yamt.suprx");
+}
+
+static bool move_yamt_last(Lines *ls, int header) {
+	yamt_moved = false;
+	int end = ls->count; // the next section's header, or the end
+	for (int i = header + 1; i < ls->count; i++) {
+		char t[512];
+		if (trimmed(ls->line[i], t, sizeof(t))[0] == '*') {
+			end = i;
+			break;
+		}
+	}
+	int yamt = -1, last = -1; // YAMT's line, and the section's last plugin line
+	for (int i = header + 1; i < end; i++) {
+		char t[512];
+		trimmed(ls->line[i], t, sizeof(t));
+		if (t[0] && t[0] != '#')
+			last = i;
+		if (yamt < 0 && is_yamt_line(ls->line[i]))
+			yamt = i;
+	}
+	if (yamt < 0 || yamt == last)
+		return true;
+	char *line = strdup(ls->line[yamt]);
+	if (!line)
+		return false;
+	lines_remove(ls, yamt);
+	bool ok = lines_insert(ls, last, line); // last moved up one with the removal
+	free(line);
+	yamt_moved = ok;
+	return ok;
 }
 
 static bool edit_uninstall(Lines *ls) {
@@ -438,6 +485,8 @@ static bool install(void) {
 	if (!change_config(edit_install, &changes, "The config had Tweaks/Plugins first under *NPXS10015 already."))
 		return false;
 	log_add(COLOR_TEXT, "Tweaks/Plugins is first under *NPXS10015, the Settings app.");
+	if (yamt_moved)
+		log_add(COLOR_TEXT, "Moved YAMT's line to the bottom of *NPXS10015, so the other plugins' pages in Devices show up.");
 
 	sceIoMkdir(DATA_DIR, 0777);
 	bool was_off = file_exists(DATA_DIR "/disabled");
