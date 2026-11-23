@@ -360,6 +360,8 @@ static int find_stock_pages(void) {
 	return count;
 }
 
+static void log_hook_chains(void);
+
 // Runs each stock page through the hook chain, collecting what plugins add.
 // Returns how many pages were probed, or 0 if probing isn't possible.
 static int probe_pages(void *out, void *a4) {
@@ -584,6 +586,7 @@ static void edit_root(void *out, void **buf, int *size, void *a4, Mem *done) {
 		return;
 	add_blocks(xml, blocks, n);
 
+	log_hook_chains();
 	int probed = probe_pages(out, a4);
 	if (probed > 0) {
 		log_line("probed %d pages\n", probed);
@@ -771,6 +774,57 @@ static int acts(int which) {
 			return 0;
 	}
 	return 1;
+}
+
+// The module a function address belongs to, for the log.
+static const char *module_of(const void *addr) {
+	static SceUID ids[128];
+	static SceKernelModuleInfo info;
+	SceSize num = sizeof(ids) / sizeof(*ids);
+	if (sceKernelGetModuleList(0xFF, ids, &num) < 0)
+		return "?";
+	for (SceSize i = 0; i < num; i++) {
+		sceClibMemset(&info, 0, sizeof(info));
+		info.size = sizeof(info);
+		if (sceKernelGetModuleInfo(ids[i], &info) < 0)
+			continue;
+		for (int s = 0; s < 4; s++) {
+			uintptr_t base = (uintptr_t)info.segments[s].vaddr, a = (uintptr_t)addr;
+			if (base && a >= base && a < base + info.segments[s].memsz)
+				return info.module_name;
+		}
+	}
+	return "?";
+}
+
+// Logs a chain of hooks on one import in the order they run, from the first of
+// our two. Which plugin runs before which decides who sees whose edits: a
+// plugin that swaps a whole page (YAMT does Devices) undoes every edit made
+// before it.
+static void log_chain(const char *what, const SceUID uid[2], const tai_hook_ref_t ref[2]) {
+	if (uid[0] < 0 || uid[1] < 0)
+		return;
+	struct _tai_hook_user *h = (struct _tai_hook_user *)ref[0];
+	int zero_first = 0;
+	for (int i = 0; i < 64 && h->next; i++) {
+		h = (struct _tai_hook_user *)h->next;
+		if (h == (struct _tai_hook_user *)ref[1]) {
+			zero_first = 1;
+			break;
+		}
+	}
+	h = (struct _tai_hook_user *)ref[zero_first ? 0 : 1];
+	log_line("%s hooks, in the order they run (from our first):\n", what);
+	for (int i = 0; i < 64 && h; i++) {
+		int ours = h == (struct _tai_hook_user *)ref[0] || h == (struct _tai_hook_user *)ref[1];
+		log_line("  %d. %s%s\n", i + 1, ours ? "tweaks (ours)" : module_of(h->func), h->next ? "" : ", last");
+		h = (struct _tai_hook_user *)h->next;
+	}
+}
+
+static void log_hook_chains(void) {
+	log_chain("module load", load_hook, load_ref);
+	log_chain("page XML", xml_hook, xml_ref);
 }
 
 // Returns 1 when this call was a probe and must not reach Paf.
