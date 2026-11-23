@@ -44,6 +44,12 @@ List it under `*NPXS10015` only. `*NPXS10016` is the Settings pop-up that other 
 
 To remove it, delete the line and reboot.
 
+### Icons
+
+Settings draws the icons on its pages from the textures in `vs0:app/NPXS10015/system_settings_plugin.rco`, picked by name. The first time Settings opens, Tweaks/Plugins makes a copy of that file in `ur0:data/tweaks/` with its six icons added, and points Settings at the copy. The file on `vs0:` is never changed. The copy is made from your console's own file, so it matches your firmware, and it's made again if that file ever changes (`system_settings_plugin.stamp` records which one it came from). Delete both files to have them made again; if the copy can't be made, the log says why and Tweaks/Plugins' own icons show as the spanner.
+
+The icons themselves are drawn by `installer/design/RcoIcon.cs` (`make_rco_icon.ps1`), which also writes `rco_icons.h`.
+
 ### Plugin order
 
 With Tweaks/Plugins first under `*NPXS10015`, the other plugins there edit Settings' pages in the reverse of their order in the section: the last line goes first. For most plugins the order doesn't matter, as each adds its rows to whatever page it's given. Two need a place:
@@ -63,6 +69,7 @@ At the bottom of **Tweaks/Plugins**, below your plugins, is **Tweaks/Plugins Set
 | **Reorder Page Replacers** | On (the default): when a plugin that replaces a whole page, such as YAMT, isn't the first to edit it, its line is moved to the bottom of `*NPXS10015` in your taiHEN config, so it goes first from the next reboot. See [Plugin order](#plugin-order) |
 | **Plugins in Settings** | A switch for each plugin page found. On: it's listed in Tweaks/Plugins. Off: it stays where its plugin put it. Applies the next time Settings opens |
 | **taiHEN Plugins** | A **Reboot** button, then your taiHEN config, one page per section (`*KERNEL`, `*main`, `*NPXS10015`, ...), with a switch for each plugin line. Off puts a `#` straight in front of the line (`#ur0:tai/plugin.suprx`); on takes it away |
+| **Icons** | The icon of Tweaks/Plugins' row on Settings' first page (Rows unless you change it), and of each plugin listed in Tweaks/Plugins (its own unless you change it). Choose from HENkaku's spanner, Tweaks/Plugins' six (Rows, Gather, Sliders, Plug, Switch, Tiles) and nine of Sony's. Applies the next time Settings opens. See [Icons](#icons) |
 
 About the taiHEN switches:
 

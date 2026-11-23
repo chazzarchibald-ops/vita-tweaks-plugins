@@ -13,7 +13,7 @@ include("${VITASDK}/share/vita.cmake" REQUIRED)
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wl,-q -Wall -O2 -std=gnu11 -nostdlib")
 
-add_executable(tweaks main.c regroup.c store.c)
+add_executable(tweaks main.c regroup.c store.c rco.c)
 
 # Only ever loaded into the Settings app, so plain (strong) stubs are fine.
 target_link_libraries(tweaks

@@ -59,6 +59,8 @@ int tw_find_blocks(const char *xml, int size, const tw_rules_t *rules, tw_match_
 
 // Copies one block with its own title="..." set to `title`. Returns the size, or -1.
 int tw_retitle(const char *block, int len, const char *title, char *out, int out_size);
+// The block with its opening tag's title and icon set (either NULL: left as it is).
+int tw_retag(const char *block, int len, const char *title, const char *icon, char *out, int out_size);
 
 // The attribute `name` of the tag that starts at `tag`, or "" if it has none.
 void tw_tag_attr(const char *tag, int len, const char *name, char *out, int out_size);
@@ -67,11 +69,12 @@ int tw_has(const char *text, int len, const char *needle);
 // Writes the root menu with the movable `blocks` removed and a "Tweaks/Plugins"
 // submenu inserted right after HENkaku's row. The submenu holds `extra` (every plugin
 // entry for the list, the removed blocks among them, as the caller wants them
-// shown), or a note that there are none, then `head` (our own rows). Returns
+// shown), or a note that there are none, then `head` (our own rows). `icon` is the
+// submenu's icon in the top menu (NULL: tex_spanner, as HENkaku's). Returns
 // the output size, or -1 if out is too small.
 int tw_build_root(const char *xml, int size, const tw_block_t *blocks, int nblocks,
                   const char *head, int head_len, const char *extra, int extra_len,
-                  char *out, int out_size);
+                  const char *icon, char *out, int out_size);
 
 // Writes the page with `blocks` removed. Returns the output size, or -1.
 int tw_strip_blocks(const char *xml, int size, const tw_block_t *blocks, int nblocks,

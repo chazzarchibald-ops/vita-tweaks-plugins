@@ -201,3 +201,28 @@ need: it skips a System page over 16 KB, so it must be below Engram.
   The splice was checked with a C# copy on a real config (CRLF and LF, a file
   without a final newline); not yet run on a console. The README screenshots
   show the old layout.
+
+## 23 November 2026: our own icons in Settings
+
+Settings' row icons are textures in `vs0:app/NPXS10015/system_settings_plugin.rco`,
+named by the first 4 bytes of SHA-1 of the name (big-endian); each is an 80 x 80
+INDEX8 GIM, zlib-compressed. `rco.c` makes `ur0:data/tweaks/system_settings_plugin.rco`
+from the console's own file with six more (`rco_icons.h`, made by
+`installer/design/make_rco_icon.ps1` from `RcoIcon.cs`), remade when the stamp
+(size, FNV-1a sum, `RCO_ICONS_VERSION`) no longer matches. At module_start the
+path string in SceSettings' segment 0 is rewritten to the copy's with
+`taiInjectData`, which affects Settings alone.
+
+Learned the hard way, on a retail 3.65 console:
+- An `icon=` that isn't a texture name (file paths in any form) gives a blank
+  plane; Paf never opens the file.
+- Hooking `sceIoOpen` in ScePaf to swap the file worked, but ScePaf is shared
+  with the home screen: the console crashed on the next screenshot or PS-button
+  press. Never hook ScePaf.
+- Icons page: a `<list>` per row, values are numbers, so `setting_set` handles
+  `ic_` keys before turning values into on/off.
+- Twice, Settings froze on opening (green screen, forced shutdown), stopped
+  before the settings core loaded, i.e. before any icon code runs after
+  module_start. Not seen again in many launches since. Guard steps are now
+  synced to the card and every module load is recorded in them, so another
+  freeze will say where.

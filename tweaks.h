@@ -37,10 +37,18 @@ typedef struct {
 	int names;
 	char name_id[MAX_NAMES][TW_ID_LEN];
 	char name_title[MAX_NAMES][NAME_LEN];
+	// icon=<texture>: the icon on our row in Settings' top menu (empty: Rows, or the spanner without our RCO copy)
+	char icon[96];
+	// iconof=<id>:<texture>: the icon of a plugin's entry in Tweaks/Plugins
+	int icons;
+	char icon_id[MAX_NAMES][TW_ID_LEN];
+	char icon_tex[MAX_NAMES][32];
 } Config;
 
 // The title Tweaks/Plugins gives an entry, or NULL to keep its own.
 const char *config_name(const Config *cfg, const char *id);
+// The icon Tweaks/Plugins gives an entry (iconof=), or NULL to keep its own.
+const char *config_icon(const Config *cfg, const char *id);
 
 // Reads CONFIG_PATH, writing a commented default first if it's missing.
 void config_load(Config *cfg);
@@ -48,6 +56,14 @@ void config_load(Config *cfg);
 // listed in Tweaks/Plugins (shown) or left where its plugin put it.
 void config_set(const char *key, int value);
 void config_set_shown(const char *id, const char *title, int shown, int custom);
+// Sets prefix<value> as the one line starting with prefix (value NULL: no line).
+void config_set_text(const char *prefix, const char *value);
+
+// Our own icons (rco.c): makes `dst`, a copy of the RCO `src` with them added, unless
+// it's there already from this very `src`. Returns 1 if made, 0 if up to date, < 0 on error.
+int rco_build(const char *src, const char *dst);
+const char *rco_icon_name(int i);
+int rco_icon_count(void);
 
 // The plugin lines of the taiHEN config, for turning on and off. See store.c.
 #define TAI_MAX_LINES 192

@@ -23,6 +23,8 @@ static const char DEFAULT_CONFIG[] =
 	"# reorder=0 leaves plugins that replace a whole Settings page (YAMT) where they are in the\n"
 	"# taiHEN config. Also a switch in Tweaks/Plugins Settings.\n"
 	"reorder=1\n"
+	"# The Icons page in Tweaks/Plugins Settings writes these: icon=<texture> for Tweaks/Plugins' row\n"
+	"# on Settings' first page, iconof=<id>:<texture> for a plugin's entry in Tweaks/Plugins.\n"
 	"#\n"
 	"# log.txt lists every entry found, with its id. To fix one that's in the wrong place:\n"
 	"#   move=<id>  put it in Tweaks/Plugins even though it has a custom widget or looks like one of Sony's\n"
@@ -174,6 +176,8 @@ static void guard_write(const char *text) {
 	record[GUARD_RECORD - 1] = '\n';
 	sceIoLseek(guard_fd, 0, SCE_SEEK_SET);
 	sceIoWrite(guard_fd, record, sizeof(record));
+	// To the card now: a step must survive a freeze and a forced power-off.
+	sceIoSyncByFd(guard_fd, 0);
 }
 
 void guard_arm(void) {
@@ -239,6 +243,27 @@ static void set_name(Config *cfg, const char *id, int id_len, const char *title)
 	str_copy(cfg->name_title[i], NAME_LEN, title, str_len(title));
 }
 
+static void set_icon(Config *cfg, const char *id, int id_len, const char *tex) {
+	char key[TW_ID_LEN];
+	str_copy(key, sizeof(key), id, id_len);
+	int i = 0;
+	while (i < cfg->icons && !str_eq(cfg->icon_id[i], key))
+		i++;
+	if (i == MAX_NAMES)
+		return;
+	if (i == cfg->icons)
+		cfg->icons++;
+	str_copy(cfg->icon_id[i], TW_ID_LEN, key, str_len(key));
+	str_copy(cfg->icon_tex[i], sizeof(cfg->icon_tex[i]), tex, str_len(tex));
+}
+
+const char *config_icon(const Config *cfg, const char *id) {
+	for (int i = 0; i < cfg->icons; i++)
+		if (str_eq(cfg->icon_id[i], id))
+			return cfg->icon_tex[i];
+	return NULL;
+}
+
 const char *config_name(const Config *cfg, const char *id) {
 	// Last first, so a name= line in the file beats a built-in one.
 	for (int i = cfg->names - 1; i >= 0; i--)
@@ -259,11 +284,24 @@ static void config_line(char *line, void *ctx) {
 		cfg->log = line[4] != '0';
 	else if (str_starts(line, "reorder="))
 		cfg->reorder = line[8] != '0';
+	else if (str_starts(line, "icon=") && !str_contains(line + 5, "\"") && !str_contains(line + 5, "<") &&
+	         !str_contains(line + 5, ">") && !str_contains(line + 5, "&"))
+		str_copy(cfg->icon, sizeof(cfg->icon), line + 5, str_len(line + 5));
 	else if (str_starts(line, "move=") && line[5])
 		tw_idset_add(&cfg->rules.move, line + 5);
 	else if (str_starts(line, "keep=") && line[5])
 		tw_idset_add(&cfg->rules.keep, line + 5);
-	else if (str_starts(line, "name=")) {
+	else if (str_starts(line, "iconof=")) {
+		const char *id = line + 7, *colon = id;
+		while (*colon && *colon != ':')
+			colon++;
+		// A texture name only: letters, digits and _.
+		int ok = *colon && colon > id && colon[1];
+		for (const char *p = colon + 1; ok && *p; p++)
+			ok = (*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '_';
+		if (ok)
+			set_icon(cfg, id, (int)(colon - id), colon + 1);
+	} 	else if (str_starts(line, "name=")) {
 		const char *id = line + 5, *colon = id;
 		while (*colon && *colon != ':')
 			colon++;
@@ -591,6 +629,14 @@ void config_set(const char *key, int value) {
 	sceClibSnprintf(line, sizeof(line), "%s=%d", key, value);
 	Drop d = {prefix, NULL, NULL};
 	config_rewrite(&d, line);
+}
+
+void config_set_text(const char *prefix, const char *value) {
+	char line[160];
+	Drop d = {prefix, NULL, NULL};
+	if (value)
+		sceClibSnprintf(line, sizeof(line), "%s%s", prefix, value);
+	config_rewrite(&d, value ? line : NULL);
 }
 
 void config_set_shown(const char *id, const char *title, int shown, int custom) {

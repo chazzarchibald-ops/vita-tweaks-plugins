@@ -189,20 +189,27 @@ static void found_add(const char *id, const char *title, int custom, int shown) 
 	f->shown = shown;
 }
 
-// Adds one plugin entry to Tweaks/Plugins, under its name= title if it has one.
+static const char *usable_icon(const char *tex);
+
+// Adds one plugin entry to Tweaks/Plugins, under its name= title and with its
+// iconof= icon if it has them.
 static void add_entry(const char *id, const char *block, int len) {
 	if (tw_idset_has(&grouped, id))
 		return;
 	const char *name = config_name(&cfg, id);
-	int need = len + (name ? str_len(name) + 16 : 0) + 1;
+	const char *icon = usable_icon(config_icon(&cfg, id));
+	int need = len + (name ? str_len(name) + 16 : 0) + (icon ? str_len(icon) + 16 : 0) + 1;
 	if (list_reserve(need) < 0) {
 		log_line("  no room for %s\n", id);
 		return;
 	}
 	int n;
-	if (name) {
-		n = tw_retitle(block, len, name, list.p + list_len, list.size - list_len);
-		log_line("  %s shown as \"%s\"\n", id, name);
+	if (name || icon) {
+		n = tw_retag(block, len, name, icon, list.p + list_len, list.size - list_len);
+		if (name)
+			log_line("  %s shown as \"%s\"\n", id, name);
+		if (icon)
+			log_line("  %s with icon %s\n", id, icon);
 	} else {
 		sceClibMemcpy(list.p + list_len, block, len);
 		n = len;
@@ -604,9 +611,58 @@ static const char *attr_text(const char *text) {
 	return out;
 }
 
+static int rco_copy; // Settings is reading our copy of its RCO, with our icons in it (setup_rco)
+
+// The icons the Icons page offers. Ours (tex_tw_...) are in our RCO copy only;
+// without it they fall back to the spanner. The rest are Sony's own, which
+// Settings' pages use: any page under the top menu can show them.
+static const struct {
+	const char *label, *tex;
+} ICON_CHOICE[] = {
+	{"Spanner (HENkaku's)", "tex_spanner"},
+	{"Rows", "tex_tw_rows"},
+	{"Gather", "tex_tw_gather"},
+	{"Sliders", "tex_tw_sliders"},
+	{"Plug", "tex_tw_plug"},
+	{"Switch", "tex_tw_switch"},
+	{"Tiles", "tex_tw_tiles"},
+	{"System", "tex_system"},
+	{"Network", "tex_network"},
+	{"Themes", "tex_themes"},
+	{"Accessibility", "tex_accessibility"},
+	{"Security", "tex_security"},
+	{"Power Save", "tex_power_save"},
+	{"Sound & Display", "tex_sound_display"},
+	{"Notifications", "tex_notification"},
+	{"Accessories", "tex_accessories"},
+};
+#define ICON_CHOICES (int)(sizeof(ICON_CHOICE) / sizeof(*ICON_CHOICE))
+#define TOP_DEFAULT_ICON "tex_tw_rows"
+
+// A texture as it can be shown: ours only while Settings reads our RCO copy.
+static const char *usable_icon(const char *tex) {
+	if (!tex || !tex[0])
+		return NULL;
+	return str_starts(tex, "tex_tw_") && !rco_copy ? "tex_spanner" : tex;
+}
+
+// Our row in the top menu: icon= in the config, else Rows (with our RCO), else the spanner.
+static const char *top_icon(void) {
+	if (cfg.icon[0])
+		return usable_icon(cfg.icon);
+	return rco_copy ? TOP_DEFAULT_ICON : NULL;
+}
+
+static int choice_of(const char *tex) {
+	for (int i = 0; tex && i < ICON_CHOICES; i++)
+		if (str_eq(ICON_CHOICE[i].tex, tex))
+			return i;
+	return -1;
+}
+
 // Returns the XML's length, or 0 (and no memory held) if it couldn't be built.
 static int build_own_rows(Mem *rows) {
-	if (mem_alloc(rows, 2048 + nfound * 256 + tai.nsections * 160 + tai.nlines * 256) < 0)
+	if (mem_alloc(rows, 2048 + (nfound + 1) * (ICON_CHOICES * 64 + 256) + nfound * 256 + tai.nsections * 160 + tai.nlines * 256) < 0)
 		return 0;
 	int pos = 0;
 	xml_put(rows, &pos,
@@ -623,6 +679,32 @@ static int build_own_rows(Mem *rows) {
 			name = found[i].title[0] ? found[i].title : found[i].id;
 		xml_put(rows, &pos, "<toggle_switch id=\"tw_mv_%d\" title=\"%s\" icon=\"tex_spanner\" key=\"" CATEGORY "/mv_%d\"/>\n",
 		        i, attr_text(name), i);
+	}
+	xml_put(rows, &pos, "</setting_list>\n");
+
+	// Icons: a list for our row in the top menu, then one for each plugin entry
+	// found. Each row shows the icon it's set to. Row r's items are tw_ic<r>_<k>,
+	// unique on the page; their titles are the choices' names (text_for).
+	const char *top = top_icon();
+	xml_put(rows, &pos,
+	        "<setting_list id=\"tw_icons\" title=\"tw_t_icons\" icon=\"%s\">\n"
+	        "<label id=\"tw_icons_note\" title=\"tw_n_icons_t\" description=\"%s\"/>\n"
+	        "<list id=\"tw_ic_top\" title=\"tw_t_ic_top\" icon=\"%s\" key=\"" CATEGORY "/ic_top\">\n",
+	        top ? top : "tex_spanner", rco_copy ? "tw_n_icons" : "tw_n_icons_off", top ? top : "tex_spanner");
+	for (int k = 0; k < ICON_CHOICES; k++)
+		xml_put(rows, &pos, "<list_item id=\"tw_ict_%d\" title=\"tw_ici_%d\" value=\"%d\"/>\n", k, k, k);
+	xml_put(rows, &pos, "</list>\n");
+	for (int i = 0; i < nfound; i++) {
+		const char *name = config_name(&cfg, found[i].id);
+		if (!name)
+			name = found[i].title[0] ? found[i].title : found[i].id;
+		const char *own = usable_icon(config_icon(&cfg, found[i].id));
+		xml_put(rows, &pos, "<list id=\"tw_ic_%d\" title=\"%s\" icon=\"%s\" key=\"" CATEGORY "/ic_%d\">\n"
+		        "<list_item id=\"tw_ic%d_own\" title=\"tw_ici_own\" value=\"0\"/>\n",
+		        i, attr_text(name), own ? own : "tex_spanner", i, i);
+		for (int k = 0; k < ICON_CHOICES; k++)
+			xml_put(rows, &pos, "<list_item id=\"tw_ic%d_%d\" title=\"tw_ici_%d\" value=\"%d\"/>\n", i, k, k, k + 1);
+		xml_put(rows, &pos, "</list>\n");
 	}
 	xml_put(rows, &pos, "</setting_list>\n");
 
@@ -679,6 +761,12 @@ static int setting_get(const char *name) {
 		return cfg.log;
 	if (str_eq(name, "reorder"))
 		return cfg.reorder;
+	if (str_eq(name, "ic_top")) {
+		int k = choice_of(cfg.icon[0] ? cfg.icon : rco_copy ? TOP_DEFAULT_ICON : "tex_spanner");
+		return k < 0 ? 0 : k;
+	}
+	if ((i = key_index(name, "ic_", nfound)) >= 0)
+		return choice_of(config_icon(&cfg, found[i].id)) + 1; // 0: the plugin's own
 	if ((i = key_index(name, "mv_", nfound)) >= 0)
 		return found[i].shown;
 	if ((i = key_index(name, "tai_", tai.nlines)) >= 0)
@@ -686,8 +774,33 @@ static int setting_get(const char *name) {
 	return 0;
 }
 
+// The Icons page: ic_top is our row's icon (a choice), ic_<i> found entry i's
+// (0: the plugin's own, else choice - 1). Saved as icon= and iconof=<id>: in the
+// config, read back at once, and used the next time Settings opens.
+static void set_icon_choice(const char *name, int value) {
+	if (str_eq(name, "ic_top")) {
+		if (value < 0 || value >= ICON_CHOICES)
+			return;
+		config_set_text("icon=", ICON_CHOICE[value].tex);
+		log_line("Tweaks/Plugins' icon: %s from the next launch\n", ICON_CHOICE[value].label);
+	} else {
+		int i = key_index(name, "ic_", nfound);
+		if (i < 0 || value < 0 || value > ICON_CHOICES)
+			return;
+		char prefix[TW_ID_LEN + 12];
+		sceClibSnprintf(prefix, sizeof(prefix), "iconof=%s:", found[i].id);
+		config_set_text(prefix, value ? ICON_CHOICE[value - 1].tex : NULL);
+		log_line("%s's icon: %s from the next launch\n", found[i].id, value ? ICON_CHOICE[value - 1].label : "its own");
+	}
+	config_load(&cfg);
+}
+
 static void setting_set(const char *name, int value) {
 	int i;
+	if (str_starts(name, "ic_")) { // a list: its value is a number, not on/off
+		set_icon_choice(name, value);
+		return;
+	}
 	value = value != 0;
 	if (str_eq(name, "log")) {
 		cfg.log = value;
@@ -747,12 +860,15 @@ static void edit_root(void *out, void **buf, int *size, void *a4, Mem *done) {
 	int rows_len = build_own_rows(&rows);
 	int len = -1;
 	if (mem_alloc(done, *size + rows_len + list_len + 1024) >= 0)
-		len = tw_build_root(xml, *size, blocks, n, rows_len ? rows.p : NULL, rows_len, list.p, list_len, done->p,
+		len = tw_build_root(xml, *size, blocks, n, rows_len ? rows.p : NULL, rows_len, list.p, list_len,
+		                    top_icon(), done->p,
 		                    done->size);
 	if (rows_len)
 		mem_free(&rows);
 	mem_free(&list);
 	log_line("Tweaks/Plugins holds %d entries; top menu now %d bytes\n", grouped.count, len);
+	if (top_icon())
+		log_line("our row's icon in the top menu: %s\n", top_icon());
 	if (len < 0) {
 		mem_free(done);
 		grouped.count = 0; // nothing was moved, so other pages must keep theirs
@@ -873,6 +989,28 @@ static const char *text_for(const char *id) {
 	if (str_eq(id, "tw_h_log"))
 		return "Records what Tweaks/Plugins finds each time Settings opens, in ur0:data/tweaks/log.txt. "
 		       "Leave it on if you want to report a problem.";
+	if (str_eq(id, "tw_t_icons"))
+		return "Icons";
+	if (str_eq(id, "tw_n_icons_t"))
+		return "Icons in Settings";
+	if (str_eq(id, "tw_n_icons"))
+		return "Tweaks/Plugins is its row on Settings' first page; below it, the plugins listed in Tweaks/Plugins. "
+		       "Changes apply the next time Settings opens.";
+	if (str_eq(id, "tw_n_icons_off"))
+		return "Tweaks/Plugins' own icons (Rows to Tiles) need ur0:data/tweaks/system_settings_plugin.rco, which "
+		       "couldn't be made: until it is, they show as the spanner. The log says why.";
+	if (str_eq(id, "tw_t_ic_top"))
+		return "Tweaks/Plugins";
+	if (str_eq(id, "tw_ici_own"))
+		return "The plugin's own";
+	if (str_starts(id, "tw_ici_")) {
+		int k = 0;
+		const char *p = id + 7;
+		for (; *p >= '0' && *p <= '9'; p++)
+			k = k * 10 + (*p - '0');
+		if (!*p && p > id + 7 && k < ICON_CHOICES)
+			return ICON_CHOICE[k].label;
+	}
 	if (str_eq(id, "tw_t_reorder"))
 		return "Reorder Page Replacers";
 	if (str_eq(id, "tw_h_reorder"))
@@ -1104,6 +1242,62 @@ static void *get_text_patched(void *arg, char **id) {
 	return TAI_CONTINUE(void *, text_ref, arg, id);
 }
 
+// Our own icon. Settings' top menu takes its icons from the textures in
+// vs0:app/NPXS10015/system_settings_plugin.rco, by name. A copy of that file
+// with one texture added, tex_tweaks, can sit at RCO_COPY. Settings hands Paf
+// that path when it loads its plugin, so where the path is text in Settings'
+// own memory, it's rewritten to the copy's (shorter) path with taiInjectData:
+// a change to the Settings process alone. Paf itself is never hooked: Paf is
+// shared with the home screen, and a hook in it crashed the console when the
+// home screen saved a screenshot or Settings was left with the PS button.
+// Without the copy, or without the path to rewrite, the row keeps tex_spanner.
+#define RCO_ORIGINAL "vs0:app/NPXS10015/system_settings_plugin.rco"
+#define RCO_COPY DATA_DIR "/system_settings_plugin.rco"
+static SceUID rco_inject = -1;
+
+static void setup_rco(void) {
+	// The copy, made (again) if it's missing or the console's own file has changed.
+	int made = rco_build(RCO_ORIGINAL, RCO_COPY);
+	guard_step("pointing Settings at our icons");
+	if (made < 0) {
+		log_line("icon: couldn't make " RCO_COPY " (%d): our icons show as the spanner\n", made);
+		return;
+	}
+	if (made > 0)
+		log_line("icon: made " RCO_COPY " from " RCO_ORIGINAL ", with our %d icons\n", rco_icon_count());
+	static SceUID ids[128];
+	static SceKernelModuleInfo info;
+	static const char copy[sizeof(RCO_ORIGINAL)] = RCO_COPY; // zero-filled to the original's length
+	SceSize num = sizeof(ids) / sizeof(*ids);
+	int names = 0;
+	if (sceKernelGetModuleList(0xFF, ids, &num) < 0)
+		return;
+	for (SceSize i = 0; i < num && rco_inject < 0; i++) {
+		sceClibMemset(&info, 0, sizeof(info));
+		info.size = sizeof(info);
+		if (sceKernelGetModuleInfo(ids[i], &info) < 0 || !str_contains(info.path, "NPXS10015"))
+			continue;
+		for (int s = 0; s < 4 && rco_inject < 0; s++) {
+			const char *seg = (const char *)info.segments[s].vaddr, *end = seg + info.segments[s].memsz;
+			if (!seg || !info.segments[s].memsz)
+				continue;
+			const char *p = mem_find(seg, end, RCO_ORIGINAL "");
+			if (p && p + sizeof(RCO_ORIGINAL) <= end && p[sizeof(RCO_ORIGINAL) - 1] == '\0') {
+				rco_inject = taiInjectData(ids[i], s, (uint32_t)(p - seg), copy, sizeof(copy));
+				log_line("icon: %s segment %d +0x%X holds the RCO path; rewritten to " RCO_COPY ": 0x%08X\n",
+				         info.module_name, s, (unsigned)(p - seg), rco_inject);
+				break;
+			}
+			// Not whole: note where the file name is, to see how the path is put together.
+			for (const char *q = seg; names < 4 && (q = mem_find(q, end, "system_settings_plugin")); q++, names++)
+				log_line("icon: %s segment %d +0x%X: \"%.40s\"\n", info.module_name, s, (unsigned)(q - seg), q);
+		}
+	}
+	if (rco_inject < 0)
+		log_line("icon: no whole RCO path to rewrite; the row keeps tex_spanner\n");
+	rco_copy = rco_inject >= 0;
+}
+
 static void core_loaded(SceUID ret, const char *path) {
 	if (core_hooked || ret < 0 || !path || !str_contains(path, "system_settings_core"))
 		return;
@@ -1133,6 +1327,9 @@ static void core_loaded(SceUID ret, const char *path) {
 // As SceSettings imports it, this takes six arguments, the last an int *status.
 static SceUID load_start_a_patched(const char *path, SceSize args, void *argp, int flags, void *option,
                                    int *status) {
+	// Our first hook runs before the other plugins' load hooks, our last just before
+	// the module itself: where a launch stops says whose part it stopped in.
+	guard_step("loading %s (before the other plugins' hooks)", path ? path : "?");
 	SceUID ret = TAI_CONTINUE(SceUID, load_ref[0], path, args, argp, flags, option, status);
 	core_loaded(ret, path);
 	return ret;
@@ -1140,7 +1337,9 @@ static SceUID load_start_a_patched(const char *path, SceSize args, void *argp, i
 
 static SceUID load_start_b_patched(const char *path, SceSize args, void *argp, int flags, void *option,
                                    int *status) {
+	guard_step("loading %s (past the other plugins' hooks)", path ? path : "?");
 	SceUID ret = TAI_CONTINUE(SceUID, load_ref[1], path, args, argp, flags, option, status);
+	guard_step("started %s: 0x%08X", path ? path : "?", ret);
 	core_loaded(ret, path);
 	return ret;
 }
@@ -1265,6 +1464,11 @@ int module_start(SceSize args, void *argp) {
 	else
 		guard_clear(); // nothing would ever clear it
 
+	// Our icons, before Settings' own threads run: the RCO path is rewritten in its
+	// memory, which nothing may be reading at that moment.
+	guard_step("making our icons");
+	setup_rco();
+
 	guard_step("hooking the Settings app");
 	load_hook[0] = taiHookFunctionImport(&load_ref[0], "SceSettings", LIB_SCELIBKERNEL, NID_LOAD_START_MODULE,
 	                                     load_start_a_patched);
@@ -1285,5 +1489,7 @@ int module_stop(SceSize args, void *argp) {
 	release(&xml_hook[0], xml_ref[0]);
 	release(&load_hook[1], load_ref[1]);
 	release(&load_hook[0], load_ref[0]);
+	if (rco_inject >= 0)
+		taiInjectRelease(rco_inject);
 	return SCE_KERNEL_STOP_SUCCESS;
 }

@@ -18,8 +18,10 @@ static const char *const g_stock_root_ids[] = {
 	"system_update", // in Sony's own 3.65 menu; HENkaku's copy leaves it out
 };
 
+// Our row in the top menu opens with these two, its icon (tex_spanner unless set) between them.
 static const char g_list_open[] =
-	"\n<setting_list id=\"tweaks_plugins\" title=\"tw_title\" icon=\"tex_spanner\">\n";
+	"\n<setting_list id=\"tweaks_plugins\" title=\"tw_title\" icon=\"";
+static const char g_list_open_end[] = "\">\n";
 static const char g_list_empty[] =
 	"<label id=\"tw_empty\" title=\"tw_empty_title\" description=\"tw_empty_text\"/>\n";
 // The list ends with the version and credit, set apart as Engram's credits are.
@@ -325,13 +327,16 @@ int tw_has(const char *text, int len, const char *needle) {
 
 int tw_build_root(const char *xml, int size, const tw_block_t *blocks, int nblocks,
                   const char *head, int head_len, const char *extra, int extra_len,
-                  char *out, int out_size) {
+                  const char *icon, char *out, int out_size) {
 	int ins = root_insert_point(xml, size);
 	if (ins < 0) return -1;
 	int pos = 0;
 
 	if (put_without(xml, 0, ins, blocks, nblocks, out, out_size, &pos) < 0) return -1;
+	if (!icon || !icon[0]) icon = "tex_spanner";
 	if (put(out, out_size, &pos, g_list_open, sizeof(g_list_open) - 1) < 0) return -1;
+	if (put(out, out_size, &pos, icon, str_len(icon)) < 0) return -1;
+	if (put(out, out_size, &pos, g_list_open_end, sizeof(g_list_open_end) - 1) < 0) return -1;
 	// The plugins first, then our own rows (Tweaks/Plugins Settings) below them.
 	if (put(out, out_size, &pos, extra, extra_len) < 0) return -1;
 	if (extra_len == 0 &&
@@ -340,6 +345,54 @@ int tw_build_root(const char *xml, int size, const tw_block_t *blocks, int nbloc
 	if (put(out, out_size, &pos, head, head_len) < 0) return -1;
 	if (put(out, out_size, &pos, g_list_close, sizeof(g_list_close) - 1) < 0) return -1;
 	if (put_without(xml, ins, size, blocks, nblocks, out, out_size, &pos) < 0) return -1;
+	return pos;
+}
+
+// The value of attribute `name` (with its ="), within [p, gt): sets *v and *v_end.
+static int tag_value(const char *p, const char *gt, const char *name, const char **v, const char **v_end) {
+	int n = str_len(name);
+	for (const char *q = p + 1; q < gt; q++) {
+		if (!is_space(q[-1]) || !at(q, gt, name)) continue;
+		*v = q + n;
+		*v_end = find(*v, gt, "\"");
+		return *v_end != 0;
+	}
+	return 0;
+}
+
+int tw_retag(const char *block, int len, const char *title, const char *icon, char *out, int out_size) {
+	const char *end = block + len;
+	const char *gt = tag_close(block, end);
+	if (!gt) return -1;
+	// The values to replace, in the order they come in the tag.
+	const char *vs[2] = {0, 0}, *ve[2] = {0, 0}, *with[2] = {title, icon};
+	const char *names[2] = {"title=\"", "icon=\""};
+	for (int i = 0; i < 2; i++)
+		if (with[i] && !tag_value(block, gt, names[i], &vs[i], &ve[i])) vs[i] = 0;
+	// The tag name, then any of the two it didn't have, then the rest with values replaced.
+	const char *name_end = block + 1;
+	while (name_end < gt && !is_space(*name_end) && *name_end != '/' && *name_end != '>') name_end++;
+	int pos = 0;
+	if (put(out, out_size, &pos, block, (int)(name_end - block)) < 0) return -1;
+	for (int i = 0; i < 2; i++) {
+		if (!with[i] || vs[i]) continue;
+		if (put(out, out_size, &pos, " ", 1) < 0 ||
+		    put(out, out_size, &pos, names[i], str_len(names[i])) < 0 ||
+		    put(out, out_size, &pos, with[i], str_len(with[i])) < 0 ||
+		    put(out, out_size, &pos, "\"", 1) < 0)
+			return -1;
+	}
+	int first = vs[0] && vs[1] && vs[1] < vs[0] ? 1 : 0;
+	const char *cur = name_end;
+	for (int k = 0; k < 2; k++) {
+		int i = k == 0 ? first : 1 - first;
+		if (!with[i] || !vs[i]) continue;
+		if (put(out, out_size, &pos, cur, (int)(vs[i] - cur)) < 0 ||
+		    put(out, out_size, &pos, with[i], str_len(with[i])) < 0)
+			return -1;
+		cur = ve[i];
+	}
+	if (put(out, out_size, &pos, cur, (int)(end - cur)) < 0) return -1;
 	return pos;
 }
 
