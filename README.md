@@ -71,7 +71,7 @@ At the bottom of **Tweaks/Plugins**, below your plugins, is **Tweaks/Plugins Set
 | **Reorder Page Replacers** | On (the default): when a plugin that replaces a whole page, such as YAMT, isn't the first to edit it, its line is moved to the bottom of `*NPXS10015` in your taiHEN config, so it goes first from the next reboot. See [Plugin order](#plugin-order) |
 | **Plugins in Settings** | A switch for each plugin page found. On: it's listed in Tweaks/Plugins. Off: it stays where its plugin put it. Applies the next time Settings opens |
 | **taiHEN Plugins** | A **Reboot** button, then your taiHEN config, one page per section (`*KERNEL`, `*main`, `*NPXS10015`, ...), with a switch for each plugin line. Off puts a `#` straight in front of the line (`#ur0:tai/plugin.suprx`); on takes it away |
-| **Icons** | The icon of Tweaks/Plugins' row on Settings' first page (Rows unless you change it), and of each plugin listed in Tweaks/Plugins (its own unless you change it). Choose from HENkaku's spanner, Tweaks/Plugins' six (Rows, Gather, Sliders, Plug, Switch, Tiles) and nine of Sony's. Applies the next time Settings opens. See [Icons](#icons) |
+| **Icons** | The icon of Tweaks/Plugins' row on Settings' first page (Rows unless you change it), and of each plugin listed in Tweaks/Plugins (its own unless you change it). Each opens a page with every icon shown: HENkaku's spanner, Tweaks/Plugins' own (Rows, Gather, Sliders, Plug, Switch, Tiles, and one each for Engram, Wi-Fi Turbo, Storage Turbo, Bluetooth Turbo and YAMT) and nine of Sony's. Tick the one you want; it applies the next time Settings opens. See [Icons](#icons) |
 
 About the taiHEN switches:
 

@@ -626,6 +626,11 @@ static const struct {
 	{"Plug", "tex_tw_plug"},
 	{"Switch", "tex_tw_switch"},
 	{"Tiles", "tex_tw_tiles"},
+	{"Engram", "tex_tw_engram"},
+	{"Wi-Fi Turbo", "tex_tw_wifi"},
+	{"Storage Turbo", "tex_tw_storage"},
+	{"Bluetooth Turbo", "tex_tw_bluetooth"},
+	{"YAMT", "tex_tw_yamt"},
 	{"System", "tex_system"},
 	{"Network", "tex_network"},
 	{"Themes", "tex_themes"},
@@ -662,7 +667,7 @@ static int choice_of(const char *tex) {
 
 // Returns the XML's length, or 0 (and no memory held) if it couldn't be built.
 static int build_own_rows(Mem *rows) {
-	if (mem_alloc(rows, 2048 + (nfound + 1) * (ICON_CHOICES * 64 + 256) + nfound * 256 + tai.nsections * 160 + tai.nlines * 256) < 0)
+	if (mem_alloc(rows, 2048 + (nfound + 1) * (ICON_CHOICES * 160 + 400) + nfound * 256 + tai.nsections * 160 + tai.nlines * 256) < 0)
 		return 0;
 	int pos = 0;
 	xml_put(rows, &pos,
@@ -682,29 +687,34 @@ static int build_own_rows(Mem *rows) {
 	}
 	xml_put(rows, &pos, "</setting_list>\n");
 
-	// Icons: a list for our row in the top menu, then one for each plugin entry
-	// found. Each row shows the icon it's set to. Row r's items are tw_ic<r>_<k>,
-	// unique on the page; their titles are the choices' names (text_for).
+	// Icons: a page for our row in the top menu, then one for each plugin entry
+	// found. Each page has a row per icon, showing it, with a tick on the one in
+	// use (ics_<r>_<k>: r 0 is our row, r i+1 entry i; k a choice, or o for the
+	// plugin's own). The page's own row shows the icon it's set to.
 	const char *top = top_icon();
 	xml_put(rows, &pos,
 	        "<setting_list id=\"tw_icons\" title=\"tw_t_icons\" icon=\"%s\">\n"
-	        "<label id=\"tw_icons_note\" title=\"tw_n_icons_t\" description=\"%s\"/>\n"
-	        "<list id=\"tw_ic_top\" title=\"tw_t_ic_top\" icon=\"%s\" key=\"" CATEGORY "/ic_top\">\n",
-	        top ? top : "tex_spanner", rco_copy ? "tw_n_icons" : "tw_n_icons_off", top ? top : "tex_spanner");
-	for (int k = 0; k < ICON_CHOICES; k++)
-		xml_put(rows, &pos, "<list_item id=\"tw_ict_%d\" title=\"tw_ici_%d\" value=\"%d\"/>\n", k, k, k);
-	xml_put(rows, &pos, "</list>\n");
-	for (int i = 0; i < nfound; i++) {
-		const char *name = config_name(&cfg, found[i].id);
-		if (!name)
-			name = found[i].title[0] ? found[i].title : found[i].id;
-		const char *own = usable_icon(config_icon(&cfg, found[i].id));
-		xml_put(rows, &pos, "<list id=\"tw_ic_%d\" title=\"%s\" icon=\"%s\" key=\"" CATEGORY "/ic_%d\">\n"
-		        "<list_item id=\"tw_ic%d_own\" title=\"tw_ici_own\" value=\"0\"/>\n",
-		        i, attr_text(name), own ? own : "tex_spanner", i, i);
-		for (int k = 0; k < ICON_CHOICES; k++)
-			xml_put(rows, &pos, "<list_item id=\"tw_ic%d_%d\" title=\"tw_ici_%d\" value=\"%d\"/>\n", i, k, k, k + 1);
-		xml_put(rows, &pos, "</list>\n");
+	        "<label id=\"tw_icons_note\" title=\"tw_n_icons_t\" description=\"%s\"/>\n",
+	        top ? top : "tex_spanner", rco_copy ? "tw_n_icons" : "tw_n_icons_off");
+	for (int r = 0; r <= nfound; r++) {
+		const char *name = "tw_t_ic_top", *cur = top;
+		if (r > 0) {
+			name = config_name(&cfg, found[r - 1].id);
+			if (!name)
+				name = found[r - 1].title[0] ? found[r - 1].title : found[r - 1].id;
+			name = attr_text(name);
+			cur = usable_icon(config_icon(&cfg, found[r - 1].id));
+		}
+		xml_put(rows, &pos, "<setting_list id=\"tw_ic_%d\" title=\"%s\" icon=\"%s\">\n", r, name, cur ? cur : "tex_spanner");
+		if (r > 0)
+			xml_put(rows, &pos, "<toggle_switch id=\"tw_ics%d_o\" title=\"tw_ici_own\" icon=\"tex_spanner\" key=\"" CATEGORY
+			        "/ics_%d_o\"/>\n", r, r);
+		for (int k = 0; k < ICON_CHOICES; k++) {
+			const char *tex = usable_icon(ICON_CHOICE[k].tex);
+			xml_put(rows, &pos, "<toggle_switch id=\"tw_ics%d_%d\" title=\"tw_ici_%d\" icon=\"%s\" key=\"" CATEGORY
+			        "/ics_%d_%d\"/>\n", r, k, k, tex, r, k);
+		}
+		xml_put(rows, &pos, "</setting_list>\n");
 	}
 	xml_put(rows, &pos, "</setting_list>\n");
 
@@ -755,18 +765,18 @@ static int key_index(const char *name, const char *prefix, int count) {
 	return v < count ? v : -1;
 }
 
+static int ics_key(const char *name, int *r, int *k);
+static int icon_choice(int r);
+
 static int setting_get(const char *name) {
 	int i;
 	if (str_eq(name, "log"))
 		return cfg.log;
 	if (str_eq(name, "reorder"))
 		return cfg.reorder;
-	if (str_eq(name, "ic_top")) {
-		int k = choice_of(cfg.icon[0] ? cfg.icon : rco_copy ? TOP_DEFAULT_ICON : "tex_spanner");
-		return k < 0 ? 0 : k;
-	}
-	if ((i = key_index(name, "ic_", nfound)) >= 0)
-		return choice_of(config_icon(&cfg, found[i].id)) + 1; // 0: the plugin's own
+	int r, k;
+	if (ics_key(name, &r, &k))
+		return icon_choice(r) == k;
 	if ((i = key_index(name, "mv_", nfound)) >= 0)
 		return found[i].shown;
 	if ((i = key_index(name, "tai_", tai.nlines)) >= 0)
@@ -774,34 +784,65 @@ static int setting_get(const char *name) {
 	return 0;
 }
 
-// The Icons page: ic_top is our row's icon (a choice), ic_<i> found entry i's
-// (0: the plugin's own, else choice - 1). Saved as icon= and iconof=<id>: in the
+// The Icons page's ticks: ics_<r>_<k>, r 0 for our row and i + 1 for entry i, k a
+// choice or o (-1) for the plugin's own. Saved as icon= and iconof=<id>: in the
 // config, read back at once, and used the next time Settings opens.
-static void set_icon_choice(const char *name, int value) {
-	if (str_eq(name, "ic_top")) {
-		if (value < 0 || value >= ICON_CHOICES)
-			return;
-		config_set_text("icon=", ICON_CHOICE[value].tex);
-		log_line("Tweaks/Plugins' icon: %s from the next launch\n", ICON_CHOICE[value].label);
+static int ics_key(const char *name, int *r, int *k) {
+	if (!str_starts(name, "ics_"))
+		return 0;
+	const char *p = name + 4;
+	int a = 0, b = 0, digits = 0;
+	for (; *p >= '0' && *p <= '9'; p++, digits++)
+		a = a * 10 + (*p - '0');
+	if (!digits || *p++ != '_' || a > nfound)
+		return 0;
+	if (p[0] == 'o' && !p[1] && a > 0) {
+		b = -1;
 	} else {
-		int i = key_index(name, "ic_", nfound);
-		if (i < 0 || value < 0 || value > ICON_CHOICES)
-			return;
+		for (digits = 0; *p >= '0' && *p <= '9'; p++, digits++)
+			b = b * 10 + (*p - '0');
+		if (!digits || *p || b >= ICON_CHOICES)
+			return 0;
+	}
+	*r = a;
+	*k = b;
+	return 1;
+}
+
+// The choice in use on row r: for our row, icon= or Rows; for an entry, iconof= or -1 (its own).
+static int icon_choice(int r) {
+	if (r == 0)
+		return choice_of(cfg.icon[0] ? cfg.icon : rco_copy ? TOP_DEFAULT_ICON : "tex_spanner");
+	return choice_of(config_icon(&cfg, found[r - 1].id));
+}
+
+// Row r to choice k (-1: back to the default: Rows on our row, its own on an entry).
+static void set_icon_choice(int r, int k) {
+	const char *tex = k >= 0 ? ICON_CHOICE[k].tex : NULL;
+	const char *label = k >= 0 ? ICON_CHOICE[k].label : r == 0 ? "the default" : "its own";
+	if (r == 0) {
+		config_set_text("icon=", tex);
+		log_line("Tweaks/Plugins' icon: %s from the next launch\n", label);
+	} else {
 		char prefix[TW_ID_LEN + 12];
-		sceClibSnprintf(prefix, sizeof(prefix), "iconof=%s:", found[i].id);
-		config_set_text(prefix, value ? ICON_CHOICE[value - 1].tex : NULL);
-		log_line("%s's icon: %s from the next launch\n", found[i].id, value ? ICON_CHOICE[value - 1].label : "its own");
+		sceClibSnprintf(prefix, sizeof(prefix), "iconof=%s:", found[r - 1].id);
+		config_set_text(prefix, tex);
+		log_line("%s's icon: %s from the next launch\n", found[r - 1].id, label);
 	}
 	config_load(&cfg);
 }
 
 static void setting_set(const char *name, int value) {
 	int i;
-	if (str_starts(name, "ic_")) { // a list: its value is a number, not on/off
-		set_icon_choice(name, value);
+	value = value != 0;
+	int r, k;
+	if (ics_key(name, &r, &k)) {
+		if (value)
+			set_icon_choice(r, k);
+		else if (icon_choice(r) == k)
+			set_icon_choice(r, -1); // the one in use, unticked: back to the default
 		return;
 	}
-	value = value != 0;
 	if (str_eq(name, "log")) {
 		cfg.log = value;
 		config_set("log", value);
@@ -958,12 +999,13 @@ static void edit_xml(void *out, void **buf, int *size, void *a4, Mem *done) {
 // ---- text ----
 
 typedef unsigned short u16;
-static u16 text_ring[8][256];
+#define TEXT_RING 64 // the Icons pages ask for 20-odd titles at once; Settings may keep the pointers
+static u16 text_ring[TEXT_RING][256];
 static int text_next;
 
 static const u16 *to_u16(const char *text) {
 	u16 *out = text_ring[text_next];
-	text_next = (text_next + 1) % 8;
+	text_next = (text_next + 1) % TEXT_RING;
 	int i = 0;
 	for (; text[i] && i < 255; i++)
 		out[i] = (unsigned char)text[i];
@@ -995,7 +1037,7 @@ static const char *text_for(const char *id) {
 		return "Icons in Settings";
 	if (str_eq(id, "tw_n_icons"))
 		return "Tweaks/Plugins is its row on Settings' first page; below it, the plugins listed in Tweaks/Plugins. "
-		       "Changes apply the next time Settings opens.";
+		       "Tick the icon you want. The tick moves when you open the page again, and the icon changes the next time Settings opens.";
 	if (str_eq(id, "tw_n_icons_off"))
 		return "Tweaks/Plugins' own icons (Rows to Tiles) need ur0:data/tweaks/system_settings_plugin.rco, which "
 		       "couldn't be made: until it is, they show as the spanner. The log says why.";

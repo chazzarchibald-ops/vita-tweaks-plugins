@@ -65,7 +65,8 @@ public static class RcoIcon {
 
 	// The six designs from the icon mockups, as regions in a 30 x 30 box (the
 	// mockups' units). Draw(name) scales one up to Sony's size and style.
-	public static readonly string[] Designs = { "rows", "gather", "sliders", "plug", "switch", "tiles" };
+	public static readonly string[] Designs = { "rows", "gather", "sliders", "plug", "switch", "tiles",
+	                                            "engram", "wifi", "storage", "bluetooth", "yamt" };
 
 	static GraphicsPath Pill(float x, float y, float w, float h) {
 		var p = new GraphicsPath();
@@ -132,6 +133,45 @@ public static class RcoIcon {
 			add(Round(8f, 8f, 6.2f, 6.2f, 1.6f)); add(Round(15.8f, 8f, 6.2f, 6.2f, 1.6f));
 			add(Round(8f, 15.8f, 6.2f, 6.2f, 1.6f)); add(Dot(18.9f, 18.9f, 3.1f));
 			break;
+		// The other plugins' icons. Details inside a shape that stay white are in Keep().
+		case "engram": // Engram's bubble: a big orb in a ring of six small ones
+			add(Dot(15f, 15f, 3.7f));
+			for (int k = 0; k < 6; k++) {
+				double a = (-90 + k * 60) * Math.PI / 180;
+				add(Dot(15f + 8f * (float)Math.Cos(a), 15f + 8f * (float)Math.Sin(a), 2f));
+			}
+			break;
+		case "wifi": { // Wi-Fi Turbo: a dot under three waves
+			add(Dot(15f, 21.2f, 1.9f));
+			var waves = new GraphicsPath();
+			foreach (float r in new[] { 5f, 8.6f, 12.2f }) {
+				waves.StartFigure();
+				waves.AddArc(15f - r, 21.6f - r, 2 * r, 2 * r, 227, 86);
+			}
+			using (var pen = new Pen(Color.Black, 2.1f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) waves.Widen(pen);
+			add(waves);
+			break;
+		}
+		case "storage": { // Storage Turbo: an SD card (corner cut off), a bolt in it
+			var card = new GraphicsPath();
+			card.AddLines(new[] { new PointF(13.2f, 7f), new PointF(20.6f, 7f), new PointF(20.6f, 23f), new PointF(9.4f, 23f),
+			                      new PointF(9.4f, 10.8f) });
+			card.CloseFigure();
+			add(card);
+			break;
+		}
+		case "bluetooth": { // Bluetooth Turbo: the rune
+			var rune = new GraphicsPath();
+			rune.AddLines(new[] { new PointF(10.6f, 10.9f), new PointF(19.2f, 19.1f), new PointF(15f, 23.2f), new PointF(15f, 6.8f),
+			                      new PointF(19.2f, 10.9f), new PointF(10.6f, 19.1f) });
+			using (var pen = new Pen(Color.Black, 2.1f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+				rune.Widen(pen);
+			add(rune);
+			break;
+		}
+		case "yamt": // YAMT: a memory card, an arrow going into it
+			add(Round(9f, 8.6f, 12f, 14.6f, 2.2f));
+			break;
 		default: throw new Exception("no design " + name);
 		}
 		more.Insert(0, shape);
@@ -163,6 +203,24 @@ public static class RcoIcon {
 		return bmp;
 	}
 
+	// Details inside a design's shape that stay white on the badge (30-unit box).
+	static GraphicsPath[] Keep(string name) {
+		var p = new GraphicsPath();
+		switch (name) {
+		case "storage": // a lightning bolt
+			p.AddPolygon(new[] { new PointF(16.4f, 9.4f), new PointF(12.1f, 16f), new PointF(14.6f, 16f), new PointF(13.5f, 21f),
+			                     new PointF(17.9f, 14.1f), new PointF(15.3f, 14.1f), new PointF(16.9f, 9.4f) });
+			break;
+		case "yamt": // an arrow down into the card
+			p.AddPolygon(new[] { new PointF(13.9f, 10.6f), new PointF(16.1f, 10.6f), new PointF(16.1f, 14.8f), new PointF(18.5f, 14.8f),
+			                     new PointF(15f, 19.4f), new PointF(11.5f, 14.8f), new PointF(13.9f, 14.8f) });
+			break;
+		default:
+			return new GraphicsPath[0];
+		}
+		return new[] { p };
+	}
+
 	// A design as a badge, like HENkaku's tex_spanner: a white disc at about 85%
 	// opacity with the shape cut right through it, and a soft shadow under it. The
 	// spanner is a 30 px disc in a 60 px picture; ours are 80 px, so the disc is 40
@@ -183,6 +241,7 @@ public static class RcoIcon {
 					cut.Exclude(Dot(19.2f, 15f, 3.2f));
 				} else {
 					foreach (var p in parts) cut.Union(p);
+					foreach (var p in Keep(name)) cut.Exclude(p);
 				}
 				cut.Transform(m);
 				var disc = new GraphicsPath();
