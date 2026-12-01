@@ -28,7 +28,7 @@
 #define ELEMENT_HEAD 28
 #define ATTR 16
 #define STAMP_PATH DATA_DIR "/system_settings_plugin.stamp"
-#define RCO_ICONS_VERSION 1 // bump when rco_icons.h changes, so copies are made again
+#define RCO_ICONS_VERSION 2 // bump when rco_icons.h changes, so copies are made again
 
 static unsigned int u32(const unsigned char *b, int o) {
 	return b[o] | b[o + 1] << 8 | b[o + 2] << 16 | (unsigned int)b[o + 3] << 24;

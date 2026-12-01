@@ -163,6 +163,64 @@ public static class RcoIcon {
 		return bmp;
 	}
 
+	// A design as a badge, like HENkaku's tex_spanner: a white disc at about 85%
+	// opacity with the shape cut right through it, and a soft shadow under it. The
+	// spanner is a 30 px disc in a 60 px picture; ours are 80 px, so the disc is 40
+	// (the mockups' 30-unit box at 4/3). Drawn at 4x and scaled down, so the edges
+	// of the disc and of the cut-out are smooth.
+	public static Bitmap DrawBadge(string name) {
+		const int K = 4, S = 80 * K;
+		var big = new Bitmap(S, S, PixelFormat.Format32bppArgb);
+		using (var g = Graphics.FromImage(big)) {
+			g.Clear(Color.Transparent);
+			float unit = 40f / 30f * K, off = 20f * K;
+			using (var m = new Matrix(unit, 0, 0, unit, off, off)) {
+				GraphicsPath[] parts = Glyph(name);
+				var cut = new Region(new Rectangle(0, 0, 0, 0));
+				if (name == "switch") {
+					// The mockup's switch: the pill cut out, its knob left white.
+					cut.Union(Pill(6.2f, 10.4f, 17.6f, 9.2f));
+					cut.Exclude(Dot(19.2f, 15f, 3.2f));
+				} else {
+					foreach (var p in parts) cut.Union(p);
+				}
+				cut.Transform(m);
+				var disc = new GraphicsPath();
+				disc.AddEllipse(off, off, 30 * unit, 30 * unit);
+				// Shadow: the disc, a little lower, dark and faint.
+				using (var b = new SolidBrush(Color.FromArgb(45, 0, 0, 0))) {
+					for (int i = 0; i < 3; i++) {
+						var sh = (GraphicsPath)disc.Clone();
+						using (var t = new Matrix()) { t.Translate(0, (1.2f + i * 0.6f) * K); sh.Transform(t); }
+						g.FillPath(b, sh);
+					}
+				}
+				var face = new Region(disc);
+				face.Exclude(cut);
+				// The shadow doesn't show through the cut-out: clear it there first.
+				using (var clear = new Region(disc)) {
+					clear.Intersect(cut);
+					g.CompositingMode = CompositingMode.SourceCopy;
+					using (var b = new SolidBrush(Color.Transparent)) g.FillRegion(b, clear);
+					g.CompositingMode = CompositingMode.SourceOver;
+				}
+				using (var b = new LinearGradientBrush(new RectangleF(off, off, 30 * unit, 30 * unit), Color.FromArgb(226, 255, 255, 255),
+				                                       Color.FromArgb(204, 250, 252, 250), 90f))
+					g.FillRegion(b, face);
+			}
+		}
+		var bmp = new Bitmap(80, 80, PixelFormat.Format32bppArgb);
+		using (var g = Graphics.FromImage(bmp)) {
+			g.Clear(Color.Transparent);
+			g.CompositingMode = CompositingMode.SourceCopy;
+			g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+			g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+			g.DrawImage(big, new Rectangle(0, 0, 80, 80), 0, 0, S, S, GraphicsUnit.Pixel);
+		}
+		big.Dispose();
+		return bmp;
+	}
+
 	// Writes the C header the plugin builds its RCO copy from: for each design,
 	// tex_tw_<name>'s id and its GIM, compressed as the RCO keeps it.
 	public static string Header(string modelRcoPath, string headerPath, string previewDir) {
@@ -183,7 +241,7 @@ public static class RcoIcon {
 			for (int i = 0; i < Designs.Length; i++) {
 				string tex = "tex_tw_" + Designs[i];
 				byte[] gim;
-				using (var art = Draw(Designs[i])) gim = Gim(model, art);
+				using (var art = DrawBadge(Designs[i])) gim = Gim(model, art);
 				byte[] z = Zlib(gim);
 				h.AppendFormat("static const unsigned char rco_icon_{0}[{1}] = {{", Designs[i], z.Length);
 				for (int k = 0; k < z.Length; k++) h.Append(k % 24 == 0 ? "\n\t" : " ").AppendFormat("0x{0:X2},", z[k]);
@@ -480,6 +538,39 @@ public static class RcoIcon {
 			for (int k = 0x80; k < 0x80 + 6400; k++) maxIdx = Math.Max(maxIdx, g[k]);
 			r.AppendFormat("{0:X8} len {1} head {2} pal {3} palUsed {4} maxIndex {5}\n", U32(m, oi + i + 4), g.Length,
 			               head, pal, used, maxIdx);
+		}
+		return r.ToString();
+	}
+
+	// A texture by name from any RCO, decoded to a PNG at `scale` on Settings' green,
+	// with its alpha bounds and a few sampled pixels: to match a design to Sony's.
+	public static string Inspect(string rcoPath, string name, string pngPath, int scale) {
+		byte[] m = File.ReadAllBytes(rcoPath);
+		int el = Find(m, Hash(name));
+		if (el < 0) return name + ": not in " + rcoPath;
+		byte[] g = ByElement(m, el);
+		int w = BitConverter.ToUInt16(g, 0x48), h = BitConverter.ToUInt16(g, 0x4A);
+		var r = new System.Text.StringBuilder();
+		r.AppendFormat("{0}: {1} bytes, {2} x {3}, format {4}\n", name, g.Length, w, h, g[0x44]);
+		int pal = 0x30 + (int)U32(g, 0x38) + 0x50; // after the image block: the palette block's headers
+		int minx = 999, maxx = -1, miny = 999, maxy = -1;
+		using (var bmp = new Bitmap(w * scale, h * scale))
+		using (var gr = Graphics.FromImage(bmp)) {
+			gr.Clear(Color.FromArgb(255, 34, 121, 12));
+			for (int y = 0; y < h; y++)
+				for (int x = 0; x < w; x++) {
+					int o = pal + g[0x80 + y * ((w + 15) & ~15) + x] * 4; // rows padded to 16 bytes
+					if (g[o + 3] > 128) { minx = Math.Min(minx, x); maxx = Math.Max(maxx, x); miny = Math.Min(miny, y); maxy = Math.Max(maxy, y); }
+					using (var b = new SolidBrush(Color.FromArgb(g[o + 3], g[o], g[o + 1], g[o + 2])))
+						gr.FillRectangle(b, x * scale, y * scale, scale, scale);
+				}
+			bmp.Save(pngPath, ImageFormat.Png);
+		}
+		r.AppendFormat("opaque bounds x {0}..{1}, y {2}..{3}\n", minx, maxx, miny, maxy);
+		foreach (var p in new[] { new[] { w / 2, h / 2 }, new[] { w / 2, miny + 2 }, new[] { w / 2, maxy - 2 }, new[] { minx + 2, h / 2 }, new[] { maxx - 2, h / 2 }, new[] { w / 2, maxy + 2 }, new[] { minx + 6, miny + 6 } }) {
+			if (p[0] < 0 || p[1] < 0 || p[0] >= w || p[1] >= h) continue;
+			int o = pal + g[0x80 + p[1] * ((w + 15) & ~15) + p[0]] * 4;
+			r.AppendFormat("  ({0},{1}) rgba {2},{3},{4},{5}\n", p[0], p[1], g[o], g[o + 1], g[o + 2], g[o + 3]);
 		}
 		return r.ToString();
 	}
