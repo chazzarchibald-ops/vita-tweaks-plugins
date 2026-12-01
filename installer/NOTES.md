@@ -240,3 +240,20 @@ Learned the hard way, on a retail 3.65 console:
   file had stopped within a second of our module_start finishing. It came after
   quick close-and-reopen cycles. Not yet confirmed by turning its line off; if
   it's reported, that's the evidence to send its author.
+
+## 30 November 2026: "Couldn't check that github.com is who it says" on some Vitas
+
+github.com and api.github.com now hold two certificates and pick by what the
+client offers: RSA (Sectigo DV R36 -> Root R46 -> USERTrust RSA) to a client
+that offers only RSA, and ECDSA (Sectigo DV E36 -> Root E46 -> USERTrust ECC)
+to one that offers ECDSA. `ca_certs.h` had only the RSA family, so a Vita whose
+SSL library offers ECDSA got a chain it couldn't check. It now also has USERTrust
+ECC and, trusted directly, DV E36 (as with R36, so no SHA-384 signature has to be
+checked on the Vita). The release-file hosts now send Let's Encrypt YR1 -> Root
+YR -> ISRG Root X1, still ending at the X1 we have.
+
+`make_ca_certs.py` is replaced by `make_ca_certs.ps1` (PowerShell; Windows
+roots, plus the current ca_certs.h, by SHA-256 fingerprint; the intermediates
+from api.github.com, verified against the roots). The four certificates that
+were there are byte for byte the same. **The Engram installer's ca_certs.h needs
+the same two additions** (its net.c is the same).
