@@ -116,9 +116,9 @@ Pages with buttons are moved too. Wi-Fi Turbo's buttons work from Tweaks/Plugins
 
 ## Safety
 
-- **Crash guard:** `ur0:data/tweaks/building` exists from the moment the plugin starts until the top menu has been on screen for 5 seconds, and records the step it has reached. If Settings closes unexpectedly in that time twice in a row, the plugin creates `ur0:data/tweaks/disabled` and leaves Settings untouched from then on. It takes two, because closing Settings yourself within seconds of opening it looks the same.
+- **Crash guard:** `ur0:data/tweaks/building` exists from the moment the plugin starts until the top menu has been on screen for 5 seconds, and records the step it has reached, written straight to the card so it survives a forced power-off. Tweaks/Plugins doesn't turn itself off after bad launches; to turn it off yourself, set `enabled=0` in `ur0:data/tweaks/config.txt`. (Older versions turned themselves off after two in a row, with `ur0:data/tweaks/disabled`; that file is now removed when found.)
 - **It gives up as little as it can.** If Settings closed while the other pages were being checked up front, only that check is switched off (`ur0:data/tweaks/noprobe`), and plugin pages are listed after you open them once.
-- **Updating gives it a fresh try.** `disabled` and `noprobe` are cleared when another version of the plugin is installed, or when you delete them.
+- **Updating gives it a fresh try.** `noprobe` is cleared when another version of the plugin is installed, or when you delete it.
 - **The log says where it stopped.** After a launch that ended badly, the next one records which step it had reached, right under that launch in `log.txt`.
 - Only the Settings app is affected. A user plugin can't take down anything else.
 

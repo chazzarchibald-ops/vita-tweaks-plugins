@@ -566,7 +566,7 @@ void cache_store(const char *page, const char *xml, const tw_block_t *blocks, in
 
 // ---- switches we set ourselves ----
 //
-// DISABLED_PATH and NOPROBE_PATH hold the version that set them, so that
+// NOPROBE_PATH (and DISABLED_PATH, in older versions) holds the version that set it, so that
 // installing another version gets a fresh try without anyone deleting a file.
 
 void switch_set(const char *path) {

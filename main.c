@@ -1493,25 +1493,22 @@ int module_start(SceSize args, void *argp) {
 		int probing = str_starts(last_step, "probing") || str_starts(last_step, "looking for Sony");
 		if (probing && !file_exists(NOPROBE_PATH)) {
 			// Checking the other pages is the part most likely to differ between
-			// firmwares, and Tweaks/Plugins works without it: give that up
-			// before giving up altogether.
+			// firmwares, and Tweaks/Plugins works without it: that one part goes.
 			switch_set(NOPROBE_PATH);
-			sceIoRemove(STRIKE_PATH);
 			log_line("that was the up-front check of the other pages, so it is now off\n");
-		} else if (file_exists(STRIKE_PATH)) {
-			sceIoRemove(STRIKE_PATH);
-			switch_set(DISABLED_PATH);
-			log_line("that's twice in a row: turning off\n");
-		} else {
-			write_marker(STRIKE_PATH);
 		}
+		// Otherwise Tweaks/Plugins carries on. It no longer turns itself off after
+		// two bad launches in a row; the log says where each one stopped.
+	}
+	// Left by a version that turned itself off after two bad launches: only that
+	// made them, and it's gone. enabled=0 in the config is the way to turn it off.
+	if (file_exists(DISABLED_PATH) || file_exists(STRIKE_PATH)) {
+		sceIoRemove(DISABLED_PATH);
+		sceIoRemove(STRIKE_PATH);
+		log_line("removed " DISABLED_PATH " and " STRIKE_PATH ", left by an older version\n");
 	}
 	if (!cfg.enabled) {
 		log_line("enabled=0 in " CONFIG_PATH ": staying off\n");
-		return SCE_KERNEL_START_SUCCESS;
-	}
-	if (switch_on(DISABLED_PATH)) {
-		log_line("staying off: delete " DISABLED_PATH " to try again\n");
 		return SCE_KERNEL_START_SUCCESS;
 	}
 	if (!cfg.probe)

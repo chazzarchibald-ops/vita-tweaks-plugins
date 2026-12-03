@@ -20,8 +20,8 @@
 #define OLD_LOG_PATH DATA_DIR "/log_old.txt" // the log before this one, once it passed LOG_MAX
 #define LOG_MAX (64 * 1024)
 #define GUARD_PATH DATA_DIR "/building"        // exists until a launch has proved stable; holds its last step
-#define STRIKE_PATH DATA_DIR "/strike"         // the last launch ended badly; a second in a row turns us off
-#define DISABLED_PATH DATA_DIR "/disabled"     // keeps Tweaks/Plugins off until deleted
+#define STRIKE_PATH DATA_DIR "/strike"         // older versions: the last launch ended badly (now only removed)
+#define DISABLED_PATH DATA_DIR "/disabled"     // older versions: kept Tweaks/Plugins off after two bad launches (now only removed)
 #define NOPROBE_PATH DATA_DIR "/noprobe"       // the up-front page check crashed Settings once: skip it
 
 #define MAX_NAMES 16
@@ -126,7 +126,7 @@ int guard_check(char *last, int last_size);
 void guard_arm(void);
 void guard_step(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void guard_clear(void);
-// DISABLED_PATH and NOPROBE_PATH: set by us, and in force until the file is deleted
+// NOPROBE_PATH: set by us, and in force until the file is deleted (DISABLED_PATH was too, in older versions)
 // or another version is installed.
 void switch_set(const char *path);
 int switch_on(const char *path);
