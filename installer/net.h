@@ -1,7 +1,7 @@
-// HTTPS with the Vita's own libraries (SceHttp, SceSsl), for asking GitHub
-// about new versions. The server's certificate is always checked, against the
-// Vita's authorities and the ones in ca_certs.h; a server that fails the check
-// gets no request and nothing it sends is read.
+// HTTPS with libcurl and OpenSSL (see net.c for why not the Vita's own), for
+// asking GitHub about new versions and fetching them. The server's certificate
+// is always checked, against the authorities in ca_certs.h only; a server that
+// fails the check gets no request and nothing it sends is read.
 #ifndef NET_H
 #define NET_H
 

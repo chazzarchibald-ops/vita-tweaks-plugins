@@ -257,3 +257,22 @@ roots, plus the current ca_certs.h, by SHA-256 fingerprint; the intermediates
 from api.github.com, verified against the roots). The four certificates that
 were there are byte for byte the same. **The Engram installer's ca_certs.h needs
 the same two additions** (its net.c is the same).
+
+## 7 December 2026: the installer talks to GitHub through libcurl and OpenSSL
+
+The certificate change above wasn't the problem: the check failed with
+`0x80431075, 0x80435061 (SCE_HTTPS_ERROR_HANDSHAKE), 0x0`, a handshake failure
+before any certificate is looked at. github.com and api.github.com no longer
+accept any SHA-1 cipher (AES128-SHA, ECDHE-RSA-AES128-SHA, DHE-RSA-AES128-SHA,
+...) nor TLS 1.0/1.1; only TLS 1.2 with SHA-256 or AES-GCM ciphers. The Vita's
+SceHttp/SceSsl (2017) offers none of those, so it fails on every Vita now.
+
+`net.c` is rewritten on libcurl 8.17 with OpenSSL 1.1.1 (VitaSDK packages
+`curl`, `openssl-1.1.1`, `zlib`, `zstd`, installed with `vdpm` on the 2026.08
+channel), over the Vita's own sockets (SceNet). The interface in `net.h` is
+unchanged. OpenSSL trusts only the six certificates of `ca_certs.h` (given as a
+PEM blob), checks the full chain itself, follows redirects (https only), keeps
+the 20 s timeouts, the max size, the length check, progress and Stop, and the
+SHA-256 as the file arrives. Links: `curl ssl crypto zstd z pthread`, in place
+of `SceHttp_stub SceSsl_stub`. The VPK grows from 474 KB to 2.2 MB.
+**The Engram installer needs the same `net.c`** (and the same libraries).

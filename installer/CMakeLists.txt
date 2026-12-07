@@ -62,8 +62,12 @@ target_link_libraries(tweaks_installer
   SceAppUtil_stub
   SceNet_stub
   SceNetCtl_stub
-  SceHttp_stub
-  SceSsl_stub
+  curl
+  ssl
+  crypto
+  zstd
+  z
+  pthread
   ScePromoterUtil_stub
   m
 )

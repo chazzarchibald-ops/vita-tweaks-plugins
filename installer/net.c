@@ -1,9 +1,17 @@
+// HTTPS to GitHub with libcurl and OpenSSL (VitaSDK's curl and openssl-1.1.1
+// packages), on the Vita's own sockets.
+//
+// The Vita's SceHttp/SceSsl can no longer reach GitHub: since late 2025
+// github.com and api.github.com accept only TLS 1.2 with SHA-256 or AES-GCM
+// ciphers, none of which the Vita's 2017 library offers, so every request
+// failed in the handshake (0x80431075, SCE_HTTPS_ERROR_HANDSHAKE). OpenSSL
+// speaks those, and checks the whole certificate chain itself, against only the
+// authorities in ca_certs.h.
 #include "net.h"
 
+#include <curl/curl.h>
 #include <psp2/io/fcntl.h>
 #include <psp2/kernel/threadmgr.h>
-#include <psp2/libssl.h>
-#include <psp2/net/http.h>
 #include <psp2/net/net.h>
 #include <psp2/net/netctl.h>
 #include <psp2/sysmodule.h>
@@ -16,39 +24,12 @@
 
 #define USER_AGENT "TweaksPluginsInstaller"
 #define NET_POOL (1024 * 1024)
-#define SSL_POOL (1024 * 1024)
-#define HTTP_POOL (1024 * 1024)
-#define TIMEOUT_USEC (20 * 1000 * 1000)
-// github.com answers a release's download link with a redirect whose headers
-// come to about 5.7 KB (its Content-Security-Policy alone is 4.2 KB), past the
-// 5000 bytes the library allows unless told otherwise.
-#define HEADER_MAX (64 * 1024)
-#define HEADER_MAX_SMALLER (16 * 1024)
+#define TIMEOUT_SEC 20L
 
 static bool started;
-static int tpl = -1;
+static char *ca_bundle; // the PEM text of every authority in ca_certs.h, one after another
+static size_t ca_bundle_len;
 static bool start_once(char *why, int why_size);
-
-// The authorities of ca_certs.h, on top of the Vita's own. Its documentation
-// isn't public, so the PEM text is offered first and the DER bytes if that is
-// refused. Returns what the library answered.
-static int load_authorities(void) {
-	static SceHttpsData data[CA_CERT_COUNT];
-	static const SceHttpsData *list[CA_CERT_COUNT];
-	for (int i = 0; i < CA_CERT_COUNT; i++) {
-		data[i].ptr = (char *)ca_pem[i];
-		data[i].size = (unsigned)strlen(ca_pem[i]);
-		list[i] = &data[i];
-	}
-	int res = sceHttpsLoadCert(CA_CERT_COUNT, list, NULL, NULL);
-	if (res >= 0)
-		return res;
-	for (int i = 0; i < CA_CERT_COUNT; i++) {
-		data[i].ptr = (char *)ca_der[i];
-		data[i].size = ca_der_size[i];
-	}
-	return sceHttpsLoadCert(CA_CERT_COUNT, list, NULL, NULL);
-}
 
 bool net_start(char *why, int why_size) {
 	// One thread at a time: the background lookups and an install may both get here first.
@@ -62,10 +43,8 @@ bool net_start(char *why, int why_size) {
 
 static bool start_once(char *why, int why_size) {
 	if (!started) {
-		// (each of these answers with an error if something else loaded it first, which is fine)
+		// (answers with an error if something else loaded it first, which is fine)
 		sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
-		sceSysmoduleLoadModule(SCE_SYSMODULE_SSL);
-		sceSysmoduleLoadModule(SCE_SYSMODULE_HTTPS);
 		SceNetInitParam param;
 		param.memory = malloc(NET_POOL);
 		param.size = NET_POOL;
@@ -76,26 +55,21 @@ static bool start_once(char *why, int why_size) {
 		}
 		sceNetInit(&param);
 		sceNetCtlInit();
-		sceSslInit(SSL_POOL);
-		int res = sceHttpInit(HTTP_POOL);
-		if (res < 0) {
-			snprintf(why, (size_t)why_size, "Couldn't start the network (0x%08X).", (unsigned)res);
+		CURLcode res = curl_global_init(CURL_GLOBAL_ALL);
+		if (res != CURLE_OK) {
+			snprintf(why, (size_t)why_size, "Couldn't start the network (%s).", curl_easy_strerror(res));
 			return false;
 		}
-		int certs = load_authorities();
-		tpl = sceHttpCreateTemplate(USER_AGENT, SCE_HTTP_VERSION_1_1, SCE_HTTP_ENABLE);
-		if (tpl < 0) {
-			snprintf(why, (size_t)why_size, "Couldn't start the network (0x%08X, certificates 0x%08X).", (unsigned)tpl,
-			         (unsigned)certs);
+		for (int i = 0; i < CA_CERT_COUNT; i++)
+			ca_bundle_len += strlen(ca_pem[i]);
+		ca_bundle = malloc(ca_bundle_len + 1);
+		if (!ca_bundle) {
+			snprintf(why, (size_t)why_size, "Out of memory for the network.");
 			return false;
 		}
-		sceHttpSetAutoRedirect(tpl, SCE_HTTP_ENABLE); // a release's file is a redirect away
-		if (sceHttpSetResponseHeaderMaxSize(tpl, HEADER_MAX) < 0)
-			sceHttpSetResponseHeaderMaxSize(tpl, HEADER_MAX_SMALLER);
-		sceHttpSetResolveTimeOut(tpl, TIMEOUT_USEC);
-		sceHttpSetConnectTimeOut(tpl, TIMEOUT_USEC);
-		sceHttpSetSendTimeOut(tpl, TIMEOUT_USEC);
-		sceHttpSetRecvTimeOut(tpl, TIMEOUT_USEC);
+		ca_bundle[0] = '\0';
+		for (int i = 0; i < CA_CERT_COUNT; i++)
+			strcat(ca_bundle, ca_pem[i]);
 		started = true;
 	}
 	int state = SCE_NETCTL_STATE_DISCONNECTED;
@@ -118,190 +92,221 @@ static void host_of(const char *url, char *host, int size) {
 	host[n] = '\0';
 }
 
+// A request with what every one of ours has: the authorities, redirects, timeouts.
+static CURL *request(const char *url, const char *accept, struct curl_slist **headers, char *err) {
+	CURL *c = curl_easy_init();
+	if (!c)
+		return NULL;
+	struct curl_blob ca = {ca_bundle, ca_bundle_len, CURL_BLOB_NOCOPY};
+	curl_easy_setopt(c, CURLOPT_URL, url);
+	curl_easy_setopt(c, CURLOPT_USERAGENT, USER_AGENT);
+	curl_easy_setopt(c, CURLOPT_CAINFO_BLOB, &ca);
+	curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
+	curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 2L);
+	curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L); // a release's file is a redirect away
+	curl_easy_setopt(c, CURLOPT_MAXREDIRS, 8L);
+	curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "https");
+	curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+	curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, TIMEOUT_SEC);
+	curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1L); // nothing at all for TIMEOUT_SEC: give up
+	curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, TIMEOUT_SEC);
+	curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
+	curl_easy_setopt(c, CURLOPT_ERRORBUFFER, err);
+	curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
+	if (accept) {
+		char line[160];
+		snprintf(line, sizeof(line), "Accept: %s", accept);
+		*headers = curl_slist_append(*headers, line);
+		curl_easy_setopt(c, CURLOPT_HTTPHEADER, *headers);
+	}
+	return c;
+}
+
+// Why a transfer failed, in words, or false if it didn't.
+static bool failed(CURLcode res, CURL *c, const char *host, const char *err, char *why, int why_size) {
+	if (res == CURLE_OK) {
+		long status = 0;
+		curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+		if (status == 200)
+			return false;
+		snprintf(why, (size_t)why_size, "%s answered %ld.", host, status);
+		return true;
+	}
+	const char *detail = err[0] ? err : curl_easy_strerror(res);
+	if (res == CURLE_PEER_FAILED_VERIFICATION || res == CURLE_SSL_CACERT_BADFILE || res == CURLE_SSL_CONNECT_ERROR)
+		snprintf(why, (size_t)why_size, "Couldn't check that %s is who it says (%s).%s", host, detail,
+		         strstr(detail, "expired") || strstr(detail, "not yet valid") ? " Is the Vita's date right?" : "");
+	else if (res == CURLE_COULDNT_RESOLVE_HOST || res == CURLE_COULDNT_CONNECT || res == CURLE_OPERATION_TIMEDOUT)
+		snprintf(why, (size_t)why_size, "Couldn't reach %s (%s).", host, detail);
+	else
+		snprintf(why, (size_t)why_size, "The connection to %s broke (%s).", host, detail);
+	return true;
+}
+
+// ---- into memory ----
+
+typedef struct {
+	char *buf;
+	int got, room, max;
+	bool too_big;
+	void (*progress)(int got, int total);
+} Memory;
+
+static size_t to_memory(char *data, size_t size, size_t n, void *ctx) {
+	Memory *m = ctx;
+	size_t len = size * n;
+	if ((long long)m->got + (long long)len > m->max) {
+		m->too_big = true;
+		return 0;
+	}
+	if (m->got + (int)len > m->room) {
+		int room = m->room ? m->room : 64 * 1024;
+		while (room < m->got + (int)len)
+			room *= 2;
+		if (room > m->max)
+			room = m->max;
+		char *bigger = realloc(m->buf, (size_t)room + 1);
+		if (!bigger)
+			return 0;
+		m->buf = bigger;
+		m->room = room;
+	}
+	memcpy(m->buf + m->got, data, len);
+	m->got += (int)len;
+	return len;
+}
+
+static int memory_progress(void *ctx, curl_off_t total, curl_off_t now, curl_off_t ut, curl_off_t un) {
+	Memory *m = ctx;
+	if (m->progress && now > 0)
+		m->progress((int)now, total > 0 && total <= m->max ? (int)total : 0);
+	return 0;
+}
+
 char *net_get(const char *url, const char *accept, int max, int *len, void (*progress)(int got, int total), char *why,
               int why_size) {
-	char host[64];
+	char host[64], err[CURL_ERROR_SIZE] = "";
 	host_of(url, host, sizeof(host));
-	char *buf = NULL;
-	int conn = sceHttpCreateConnectionWithURL(tpl, url, 0);
-	int req = conn >= 0 ? sceHttpCreateRequestWithURL(conn, SCE_HTTP_METHOD_GET, url, 0) : -1;
-	if (req < 0) {
-		snprintf(why, (size_t)why_size, "Couldn't set up the request to %s (0x%08X).", host,
-		         (unsigned)(conn < 0 ? conn : req));
-		goto done;
+	struct curl_slist *headers = NULL;
+	Memory m = {NULL, 0, 0, max, false, progress};
+	CURL *c = request(url, accept, &headers, err);
+	if (!c) {
+		snprintf(why, (size_t)why_size, "Couldn't set up the request to %s.", host);
+		return NULL;
 	}
-	if (accept)
-		sceHttpAddRequestHeader(req, "Accept", accept, SCE_HTTP_HEADER_OVERWRITE);
-	int res = sceHttpSendRequest(req, NULL, 0);
-	if (res < 0) {
-		int ssl = 0;
-		unsigned detail = 0;
-		sceHttpsGetSslError(req, &ssl, &detail);
-		if (ssl || detail)
-			snprintf(why, (size_t)why_size,
-			         "Couldn't check that %s is who it says (0x%08X, %d, 0x%X).%s", host, (unsigned)res, ssl, detail,
-			         detail & (SCE_HTTPS_ERROR_SSL_NOT_AFTER_CHECK | SCE_HTTPS_ERROR_SSL_NOT_BEFORE_CHECK)
-			             ? " Is the Vita's date right?"
-			             : "");
-		else if (res == (int)SCE_HTTP_ERROR_TOO_LARGE_RESPONSE_HEADER)
-			snprintf(why, (size_t)why_size, "%s's answer had more headers than this app has room for.", host);
-		else
-			snprintf(why, (size_t)why_size, "Couldn't reach %s (0x%08X).", host, (unsigned)res);
-		goto done;
-	}
-	int status = 0;
-	sceHttpGetStatusCode(req, &status);
-	if (status != 200) {
-		snprintf(why, (size_t)why_size, "%s answered %d.", host, status);
-		goto done;
-	}
-	unsigned long long said = 0;
-	int total = sceHttpGetResponseContentLength(req, &said) >= 0 && said <= (unsigned long long)max ? (int)said : 0;
-	if (said > (unsigned long long)max) {
+	curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, to_memory);
+	curl_easy_setopt(c, CURLOPT_WRITEDATA, &m);
+	curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, memory_progress);
+	curl_easy_setopt(c, CURLOPT_XFERINFODATA, &m);
+	CURLcode res = curl_easy_perform(c);
+	if (m.too_big) {
 		snprintf(why, (size_t)why_size, "%s sent more than expected.", host);
-		goto done;
-	}
-	int room = total ? total : 64 * 1024, got = 0;
-	buf = malloc((size_t)room + 1);
-	while (buf) {
-		if (got == room) {
-			if (total || room >= max)
-				break; // all of it, or as much as is allowed: one more read tells which
-			room = room * 2 > max ? max : room * 2;
-			char *bigger = realloc(buf, (size_t)room + 1);
-			if (!bigger) {
-				free(buf);
-				buf = NULL;
-				break;
-			}
-			buf = bigger;
-		}
-		int n = sceHttpReadData(req, buf + got, (unsigned)(room - got));
-		if (n < 0) {
-			snprintf(why, (size_t)why_size, "The connection to %s broke (0x%08X).", host, (unsigned)n);
-			free(buf);
-			buf = NULL;
-			goto done;
-		}
-		if (n == 0)
-			break;
-		got += n;
-		if (progress)
-			progress(got, total);
-	}
-	if (!buf) {
+	} else if (res == CURLE_WRITE_ERROR) {
 		snprintf(why, (size_t)why_size, "Out of memory for the download.");
-		goto done;
+	} else if (!failed(res, c, host, err, why, why_size)) {
+		if (!m.buf)
+			m.buf = malloc(1); // an empty answer is still an answer
+		if (m.buf) {
+			m.buf[m.got] = '\0';
+			*len = m.got;
+			curl_easy_cleanup(c);
+			curl_slist_free_all(headers);
+			return m.buf;
+		}
+		snprintf(why, (size_t)why_size, "Out of memory for the download.");
 	}
-	char one;
-	if ((total && got != total) || (!total && got == max && sceHttpReadData(req, &one, 1) > 0)) {
-		snprintf(why, (size_t)why_size, "%s sent %s than expected.", host, total ? "less" : "more");
-		free(buf);
-		buf = NULL;
-		goto done;
+	free(m.buf);
+	curl_easy_cleanup(c);
+	curl_slist_free_all(headers);
+	return NULL;
+}
+
+// ---- into a file ----
+
+typedef struct {
+	SceUID fd;
+	unsigned got, max;
+	Sha256 sha;
+	bool too_big, stopped;
+	int write_error;
+	bool (*progress)(int got, int total);
+} File;
+
+static size_t to_file(char *data, size_t size, size_t n, void *ctx) {
+	File *f = ctx;
+	size_t len = size * n;
+	if ((unsigned long long)f->got + len > f->max) {
+		f->too_big = true;
+		return 0;
 	}
-	buf[got] = '\0';
-	*len = got;
-done:
-	if (req >= 0)
-		sceHttpDeleteRequest(req);
-	if (conn >= 0)
-		sceHttpDeleteConnection(conn);
-	return buf;
+	sha256_add(&f->sha, (const uint8_t *)data, (uint32_t)len);
+	for (size_t done = 0; done < len;) {
+		int w = sceIoWrite(f->fd, data + done, (SceSize)(len - done));
+		if (w <= 0) {
+			f->write_error = w;
+			return 0;
+		}
+		done += (size_t)w;
+	}
+	f->got += (unsigned)len;
+	return len;
+}
+
+static int file_progress(void *ctx, curl_off_t total, curl_off_t now, curl_off_t ut, curl_off_t un) {
+	File *f = ctx;
+	if (f->progress && now > 0 && !f->progress((int)now, total > 0 && total <= f->max ? (int)total : 0)) {
+		f->stopped = true;
+		return 1; // stops the transfer
+	}
+	return 0;
 }
 
 bool net_get_file(const char *url, const char *path, unsigned max, int *len, char digest[65],
                   bool (*progress)(int got, int total), char *why, int why_size) {
-	static char piece[128 * 1024];
-	char host[64];
+	char host[64], err[CURL_ERROR_SIZE] = "";
 	host_of(url, host, sizeof(host));
 	bool ok = false;
-	SceUID fd = -1;
-	int conn = sceHttpCreateConnectionWithURL(tpl, url, 0);
-	int req = conn >= 0 ? sceHttpCreateRequestWithURL(conn, SCE_HTTP_METHOD_GET, url, 0) : -1;
-	if (req < 0) {
-		snprintf(why, (size_t)why_size, "Couldn't set up the request to %s (0x%08X).", host,
-		         (unsigned)(conn < 0 ? conn : req));
+	struct curl_slist *headers = NULL;
+	File f;
+	memset(&f, 0, sizeof(f));
+	f.max = max;
+	f.progress = progress;
+	f.fd = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+	if (f.fd < 0) {
+		snprintf(why, (size_t)why_size, "Couldn't make %s (0x%08X).", path, (unsigned)f.fd);
+		return false;
+	}
+	sha256_begin(&f.sha);
+	CURL *c = request(url, NULL, &headers, err);
+	if (!c) {
+		snprintf(why, (size_t)why_size, "Couldn't set up the request to %s.", host);
 		goto done;
 	}
-	int res = sceHttpSendRequest(req, NULL, 0);
-	if (res < 0) {
-		int ssl = 0;
-		unsigned detail = 0;
-		sceHttpsGetSslError(req, &ssl, &detail);
-		if (ssl || detail)
-			snprintf(why, (size_t)why_size, "Couldn't check that %s is who it says (0x%08X, %d, 0x%X).", host,
-			         (unsigned)res, ssl, detail);
-		else if (res == (int)SCE_HTTP_ERROR_TOO_LARGE_RESPONSE_HEADER)
-			snprintf(why, (size_t)why_size, "%s's answer had more headers than this app has room for.", host);
-		else
-			snprintf(why, (size_t)why_size, "Couldn't reach %s (0x%08X).", host, (unsigned)res);
-		goto done;
-	}
-	int status = 0;
-	sceHttpGetStatusCode(req, &status);
-	if (status != 200) {
-		snprintf(why, (size_t)why_size, "%s answered %d.", host, status);
-		goto done;
-	}
-	unsigned long long said = 0;
-	if (sceHttpGetResponseContentLength(req, &said) < 0)
-		said = 0;
-	if (said > max) {
+	curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, to_file);
+	curl_easy_setopt(c, CURLOPT_WRITEDATA, &f);
+	curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, file_progress);
+	curl_easy_setopt(c, CURLOPT_XFERINFODATA, &f);
+	CURLcode res = curl_easy_perform(c);
+	if (f.stopped)
+		snprintf(why, (size_t)why_size, "Stopped.");
+	else if (f.too_big)
 		snprintf(why, (size_t)why_size, "%s sent more than expected.", host);
-		goto done;
-	}
-	fd = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
-	if (fd < 0) {
-		snprintf(why, (size_t)why_size, "Couldn't make %s (0x%08X).", path, (unsigned)fd);
-		goto done;
-	}
-	Sha256 sha;
-	sha256_begin(&sha);
-	unsigned got = 0;
-	for (;;) {
-		int n = sceHttpReadData(req, piece, sizeof(piece));
-		if (n < 0) {
-			snprintf(why, (size_t)why_size, "The connection to %s broke at %u MB (0x%08X).", host, got >> 20, (unsigned)n);
-			goto done;
-		}
-		if (n == 0)
-			break;
-		if (got + (unsigned)n > max) {
-			snprintf(why, (size_t)why_size, "%s sent more than expected.", host);
-			goto done;
-		}
-		sha256_add(&sha, (const uint8_t *)piece, (uint32_t)n);
-		for (int done_n = 0; done_n < n;) {
-			int w = sceIoWrite(fd, piece + done_n, (SceSize)(n - done_n));
-			if (w <= 0) {
-				snprintf(why, (size_t)why_size, "Couldn't write to %s (0x%08X). Is the memory card full?", path,
-				         (unsigned)w);
-				goto done;
-			}
-			done_n += w;
-		}
-		got += (unsigned)n;
-		if (progress && !progress((int)got, (int)said)) {
-			snprintf(why, (size_t)why_size, "Stopped.");
-			goto done;
-		}
-	}
-	if (said && got != said) {
+	else if (f.write_error)
+		snprintf(why, (size_t)why_size, "Couldn't write to %s (0x%08X). Is the memory card full?", path,
+		         (unsigned)f.write_error);
+	else if (res == CURLE_PARTIAL_FILE)
 		snprintf(why, (size_t)why_size, "%s sent less than expected.", host);
-		goto done;
+	else if (!failed(res, c, host, err, why, why_size)) {
+		sha256_end(&f.sha, digest);
+		*len = (int)f.got;
+		ok = true;
 	}
-	sha256_end(&sha, digest);
-	*len = (int)got;
-	ok = true;
 done:
-	if (fd >= 0)
-		sceIoClose(fd);
-	if (!ok && fd >= 0)
+	sceIoClose(f.fd);
+	if (!ok)
 		sceIoRemove(path);
-	if (req >= 0)
-		sceHttpDeleteRequest(req);
-	if (conn >= 0)
-		sceHttpDeleteConnection(conn);
+	if (c)
+		curl_easy_cleanup(c);
+	curl_slist_free_all(headers);
 	return ok;
 }
