@@ -10,14 +10,17 @@
 # families are here. The release files come from Let's Encrypt hosts (ISRG Root
 # X1). The roots come from Windows's own trusted roots, picked by their SHA-256
 # fingerprints; the two intermediates come from api.github.com, are kept only if
-# they chain to those roots, and are trusted directly so the Vita never has to
-# check a SHA-384 signature.
+# they chain to those roots, and are trusted directly as well. (They were added
+# so the Vita's own SSL never had to check a SHA-384 signature; with OpenSSL,
+# see net.c, the roots carry the chain, E46 included.)
+param([string[]]$Extra = @()) # PEM files to take roots from too, still only by the fingerprints below
 $ErrorActionPreference = 'Stop'
 $roots = [ordered]@{
 	'e793c9b02fd8aa13e21c31228accb08119643b749c898964b1746d46c3d4cbd2' = 'USERTrust RSA Certification Authority (github.com, api.github.com: RSA)'
 	'7bb647a62aeeac88bf257aa522d01ffea395e0ab45c73f93f65654ec38f25a06' = 'Sectigo Public Server Authentication Root R46 (the same two: RSA)'
 	'96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6' = "ISRG Root X1 (Let's Encrypt: the hosts the release files come from)"
 	'4ff460d54b9c86dabfbcfc5712e0400d2bed3fbc4d4fbdaa86e06adcd2a9ad7a' = 'USERTrust ECC Certification Authority (github.com, api.github.com: ECDSA)'
+	'c90f26f0fb1b4018b22227519b5ca2b53e2ca5b3be5cf18efe1bef47380c5383' = 'Sectigo Public Server Authentication Root E46 (the same two: ECDSA; without it only a partial chain checks)'
 }
 # name, the cipher that makes api.github.com send that chain
 $middles = @(
@@ -46,6 +49,13 @@ foreach ($loc in 'LocalMachine', 'CurrentUser') {
 }
 # Windows fetches some roots only when something asks for them, so the ones in
 # the current ca_certs.h count too: still only by the fingerprints above.
+foreach ($file in $Extra) {
+	foreach ($m in [regex]::Matches([IO.File]::ReadAllText($file), '-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----', 'Singleline')) {
+		$der = [Convert]::FromBase64String(($m.Groups[1].Value -replace '\s', ''))
+		$fp = Fingerprint $der
+		if (-not $store.ContainsKey($fp)) { $store[$fp] = $der }
+	}
+}
 $current = Join-Path $PSScriptRoot 'ca_certs.h'
 if (Test-Path $current) {
 	$text = [IO.File]::ReadAllText($current) -replace '\\n"\s*"', '' -replace '"\s*', ''
@@ -75,7 +85,7 @@ foreach ($m in $middles) {
 	[IO.File]::WriteAllText($others, (($chain | ForEach-Object { Pem $_ }) -join ''))
 	cmd /c "openssl verify -no-CApath -CAfile `"$rootsFile`" -untrusted `"$others`" `"$midFile`" >nul 2>nul"
 	if ($LASTEXITCODE -ne 0) { throw "$($m[0]) does not chain to the roots" }
-	[void]$certs.Add(@("$($m[0]) ($($m[2]); trusted directly, so the chain needs no SHA-384 on the Vita)", $mid))
+	[void]$certs.Add(@("$($m[0]) ($($m[2]); trusted directly as well, so a partial chain checks too)", $mid))
 }
 
 $out = New-Object System.Collections.Generic.List[string]
