@@ -276,3 +276,5 @@ the 20 s timeouts, the max size, the length check, progress and Stop, and the
 SHA-256 as the file arrives. Links: `curl ssl crypto zstd z pthread`, in place
 of `SceHttp_stub SceSsl_stub`. The VPK grows from 474 KB to 2.2 MB.
 **The Engram installer needs the same `net.c`** (and the same libraries).
+
+Tested on a retail 3.65 console: Check for updates and My other projects reach GitHub again.
