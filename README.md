@@ -1,6 +1,6 @@
 # Tweaks Reborn
 
-*Formerly Tweaks/Plugins. Same plugin, same files and settings: updating from 1.1 keeps everything.*
+*Formerly Tweaks/Plugins. Same plugin, same files and settings: updating from 1.1 keeps everything. The 1.1 installer can't update itself to 1.5 (this repository was renamed), so install `tweaks_installer.vpk` from [Releases](../../releases) with VitaShell once; from 1.5 on, it updates itself again.*
 
 **Supported and tested on firmware 3.60 and 3.65** (retail, HENkaku Ensō).
 
@@ -179,7 +179,7 @@ cmake --build installer/build
 
 That makes `installer/build/tweaks_installer.vpk`. Its bubble and LiveArea images are drawn by `installer/design/make_art.ps1` (Windows PowerShell, nothing to install) and are already in `installer/sce_sys`.
 
-A release that the installer can update itself from needs two files: `tweaks.suprx` and `tweaks_installer.vpk`, under a tag that is the version number (`v1.5`). Keep both file names: installers from 1.1 look for them, and find the app to update by its title ID (`TWKS00001`), not its name.
+A release that the installer can update itself from needs two files: `tweaks.suprx` and `tweaks_installer.vpk`, under a tag that is the version number (`v1.5`). Keep both file names: the installer looks for them, and finds the app to update by its title ID (`TWKS00001`), not its name. It takes a download only from this repository's own releases, under its name now (`vita-tweaks-reborn`) or before (`vita-tweaks-plugins`); installers older than 1.5 know only the old name, which is why they can't update themselves since the rename.
 
 | File | |
 |---|---|

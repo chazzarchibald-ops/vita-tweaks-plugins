@@ -15,7 +15,11 @@
 #include "sha256.h"
 #include "unzip.h"
 
-#define REPO_API "https://api.github.com/repos/chazzarchibald-ops/vita-tweaks-plugins"
+// The repository was vita-tweaks-plugins until 1.5. GitHub sends the old
+// address on to the new one, but its answers name the repository as it is
+// now, so a download is taken from either name (see from_this_repo).
+#define OWNER "chazzarchibald-ops"
+#define REPO_API "https://api.github.com/repos/" OWNER "/vita-tweaks-reborn"
 #ifdef UPDATE_TEST_TAG
 // A test build (see CMakeLists.txt): one release by its tag, which finds a
 // pre-release too. "The latest" never is one.
@@ -25,8 +29,20 @@
 #define RELEASES REPO_API "/releases/latest"
 #define ASKING "Asking GitHub for the latest release..."
 #endif
-#define DOWNLOADS "https://github.com/chazzarchibald-ops/vita-tweaks-plugins/releases/download/"
 #define ASSET "tweaks_installer.vpk"
+
+// A link to a file of one of this project's own releases: under
+// https://github.com/<owner>/<a name it has had>/releases/download/, and nowhere else.
+static bool from_this_repo(const char *url) {
+	static const char *const names[] = {"vita-tweaks-reborn", "vita-tweaks-plugins"};
+	char prefix[128];
+	for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+		snprintf(prefix, sizeof(prefix), "https://github.com/" OWNER "/%s/releases/download/", names[i]);
+		if (strncmp(url, prefix, strlen(prefix)) == 0)
+			return true;
+	}
+	return false;
+}
 #define TITLE_ID "TWKS00001"
 #define KEPT_VPK "ux0:data/" ASSET
 // The updater: this program again, installed under another title ID (see "installing it").
@@ -118,7 +134,7 @@ UpdateFound update_check(const char *have, UpdateInfo *info, UpdateSay say) {
 		say(SAY_TEXT, false, "Tweaks Reborn %s is out. This installer has %s.", info->tag, have);
 		if (!asset) {
 			say(SAY_BAD, false, "That release has no " ASSET " to update with.");
-		} else if (strncmp(info->url, DOWNLOADS, strlen(DOWNLOADS)) != 0 || info->size <= 0 || info->size > VPK_MAX ||
+		} else if (!from_this_repo(info->url) || info->size <= 0 || info->size > VPK_MAX ||
 		           strncmp(digest, "sha256:", 7) != 0 || strlen(digest + 7) != 64) {
 			say(SAY_BAD, false, "GitHub's details of " ASSET " aren't as expected.");
 		} else {
