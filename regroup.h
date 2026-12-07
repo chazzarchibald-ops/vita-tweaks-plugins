@@ -1,7 +1,7 @@
 #ifndef TWEAKS_REGROUP_H
 #define TWEAKS_REGROUP_H
 
-// Pure XML text work for Tweaks/Plugins: no hooks, no file IO. Everything works on
+// Pure XML text work for Tweaks Reborn: no hooks, no file IO. Everything works on
 // byte ranges of the buffer Settings hands to scePafMiscLoadXmlLayout, so it can be
 // unit tested on a PC by defining TW_HOST.
 
@@ -13,7 +13,7 @@ typedef struct {
 	int start, end;          // [start, end) of the whole element in the page buffer
 	int kept;                // config says keep= it where its plugin put it
 	int custom;              // holds a <user_custom>, a widget drawn by the page it's on
-	int movable;             // goes to Tweaks/Plugins: not kept, and not custom unless move= says so
+	int movable;             // goes to Tweaks Reborn: not kept, and not custom unless move= says so
 	int buttons;             // holds a <button>: these have worked after a move (Wi-Fi Turbo's), but may not
 	char id[TW_ID_LEN];
 	char title[TW_ID_LEN];   // its title attribute: a text id, or the text itself
@@ -66,7 +66,7 @@ int tw_retag(const char *block, int len, const char *title, const char *icon, ch
 void tw_tag_attr(const char *tag, int len, const char *name, char *out, int out_size);
 int tw_has(const char *text, int len, const char *needle);
 
-// Writes the root menu with the movable `blocks` removed and a "Tweaks/Plugins"
+// Writes the root menu with the movable `blocks` removed and a "Tweaks Reborn"
 // submenu inserted right after HENkaku's row. The submenu holds `extra` (every plugin
 // entry for the list, the removed blocks among them, as the caller wants them
 // shown), or a note that there are none, then `head` (our own rows). `icon` is the

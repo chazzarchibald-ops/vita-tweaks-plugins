@@ -1,5 +1,5 @@
-// Tweaks/Plugins: gathers the Settings pages other plugins add into one
-// "Tweaks/Plugins" row straight under HENkaku Settings, the way a jailbroken
+// Tweaks Reborn: gathers the Settings pages other plugins add into one
+// "Tweaks Reborn" row straight under HENkaku Settings, the way a jailbroken
 // iPhone lists its tweaks together in Settings.
 //
 // tweaks.suprx goes under *NPXS10015 in the taiHEN config (the Settings app):
@@ -11,7 +11,7 @@
 
 #include "regroup.h"
 
-#define TWEAKS_VERSION "1.1"
+#define TWEAKS_VERSION "1.5"
 
 #define DATA_DIR "ur0:data/tweaks"
 #define CONFIG_PATH DATA_DIR "/config.txt"
@@ -21,7 +21,7 @@
 #define LOG_MAX (64 * 1024)
 #define GUARD_PATH DATA_DIR "/building"        // exists until a launch has proved stable; holds its last step
 #define STRIKE_PATH DATA_DIR "/strike"         // older versions: the last launch ended badly (now only removed)
-#define DISABLED_PATH DATA_DIR "/disabled"     // older versions: kept Tweaks/Plugins off after two bad launches (now only removed)
+#define DISABLED_PATH DATA_DIR "/disabled"     // older versions: kept Tweaks Reborn off after two bad launches (now only removed)
 #define NOPROBE_PATH DATA_DIR "/noprobe"       // the up-front page check crashed Settings once: skip it
 
 #define MAX_NAMES 16
@@ -34,27 +34,27 @@ typedef struct {
 	int reorder; // 0: leave plugins that replace a whole page where they are (reorder=0)
 	int ownicons; // 0: no RCO copy and no path rewrite; our icons show as the spanner (ownicons=0)
 	tw_rules_t rules;
-	// name=<id>:<title> lines: what an entry is called in Tweaks/Plugins
+	// name=<id>:<title> lines: what an entry is called in Tweaks Reborn
 	int names;
 	char name_id[MAX_NAMES][TW_ID_LEN];
 	char name_title[MAX_NAMES][NAME_LEN];
 	// icon=<texture>: the icon on our row in Settings' top menu (empty: Rows, or the spanner without our RCO copy)
 	char icon[96];
-	// iconof=<id>:<texture>: the icon of a plugin's entry in Tweaks/Plugins
+	// iconof=<id>:<texture>: the icon of a plugin's entry in Tweaks Reborn
 	int icons;
 	char icon_id[MAX_NAMES][TW_ID_LEN];
 	char icon_tex[MAX_NAMES][32];
 } Config;
 
-// The title Tweaks/Plugins gives an entry, or NULL to keep its own.
+// The title Tweaks Reborn gives an entry, or NULL to keep its own.
 const char *config_name(const Config *cfg, const char *id);
-// The icon Tweaks/Plugins gives an entry (iconof=), or NULL to keep its own.
+// The icon Tweaks Reborn gives an entry (iconof=), or NULL to keep its own.
 const char *config_icon(const Config *cfg, const char *id);
 
 // Reads CONFIG_PATH, writing a commented default first if it's missing.
 void config_load(Config *cfg);
 // Changes made from the Settings pages: a key=0/1 line, and whether an entry is
-// listed in Tweaks/Plugins (shown) or left where its plugin put it.
+// listed in Tweaks Reborn (shown) or left where its plugin put it.
 void config_set(const char *key, int value);
 void config_set_shown(const char *id, const char *title, int shown, int custom);
 // Sets prefix<value> as the one line starting with prefix (value NULL: no line).
@@ -97,7 +97,7 @@ int tai_move_last(TaiConfig *tai, const char *section, const char *path);
 
 // The fallback for when probing can't find Sony's pages: entries that plugins
 // put on other pages are remembered here the first time their page opens, and
-// join Tweaks/Plugins from the next launch.
+// join Tweaks Reborn from the next launch.
 //
 // Calls add for every cached entry. Entries cached while a since-removed plugin
 // was installed are left out, so a plugin's page never outlives the plugin.

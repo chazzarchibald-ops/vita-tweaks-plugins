@@ -1,4 +1,4 @@
-// Tweaks/Plugins Installer: puts tweaks.suprx in ur0:tai and its line in
+// Tweaks Reborn Installer: puts tweaks.suprx in ur0:tai and its line in
 // taiHEN's config.txt, or takes them out again.
 //
 // It is the Engram Installer with another plugin in it: the screen is drawn
@@ -10,7 +10,7 @@
 // What it touches, and nothing else:
 // - ur0:tai/tweaks.suprx (copied from app0:tweaks.suprx in the VPK);
 // - the config.txt taiHEN reads (ux0:tai/config.txt if it's there, otherwise
-//   ur0:tai/config.txt): Tweaks/Plugins' line, first under *NPXS10015, the
+//   ur0:tai/config.txt): Tweaks Reborn's line, first under *NPXS10015, the
 //   Settings app, as its README asks, and taken out of anywhere else it was.
 //   Before each change the old file is copied beside it as
 //   config.txt.tweaks-installer-old, and the first time also to
@@ -21,7 +21,7 @@
 // has an installer, START downloads its VPK, keeps a copy at
 // ux0:data/tweaks_installer.vpk and has the system install it in this app's
 // place. Nothing is sent but the request itself.
-// Uninstalling takes every Tweaks/Plugins line out of config.txt and deletes
+// Uninstalling takes every Tweaks Reborn line out of config.txt and deletes
 // ur0:tai/tweaks.suprx. Its settings and logs in ur0:data/tweaks stay.
 
 #include <psp2/appmgr.h>
@@ -45,13 +45,14 @@
 #include "gfx.h"
 #include "live.h"
 #include "projects.h"
+#include "qrcodegen.h"
 #include "update.h"
 
-#define INSTALLER_VERSION "1.0"
+#define INSTALLER_VERSION "1.5"
 #ifdef UPDATE_TEST_TAG
-#define VERSION_TEXT "Update test  -  Installer " INSTALLER_VERSION "  -  Tweaks/Plugins " TWEAKS_VERSION
+#define VERSION_TEXT "Update test  -  Installer " INSTALLER_VERSION "  -  Tweaks Reborn " TWEAKS_VERSION
 #else
-#define VERSION_TEXT "Installer " INSTALLER_VERSION "  -  Tweaks/Plugins " TWEAKS_VERSION
+#define VERSION_TEXT "Installer " INSTALLER_VERSION "  -  Tweaks Reborn " TWEAKS_VERSION
 #endif
 
 // Room for a 15 MB VPK and one of its files unpacked at a time, on top of the
@@ -385,7 +386,7 @@ static bool change_config(bool (*edit)(Lines *), int *changes, const char *uncha
 
 static bool move_yamt_last(Lines *ls, int header);
 
-// Tweaks/Plugins' line: the first under the Settings app's section, as its
+// Tweaks Reborn's line: the first under the Settings app's section, as its
 // README asks, and nowhere else. Any line of its own is taken out first, so
 // one under *NPXS10016, the Settings pop-up, where it does nothing, goes too.
 static bool edit_install(Lines *ls) {
@@ -403,12 +404,12 @@ static bool edit_install(Lines *ls) {
 	return lines_insert(ls, header + 1, PLUGIN_LINE) && move_yamt_last(ls, header);
 }
 
-// YAMT swaps the whole Devices page for its own copy. With Tweaks/Plugins first,
+// YAMT swaps the whole Devices page for its own copy. With Tweaks Reborn first,
 // the other plugins under *NPXS10015 edit pages in the reverse of their order
 // in the section, so whatever is listed below YAMT (Bluetooth Turbo, say) adds
 // its row before YAMT runs, and YAMT's copy wipes it. Listed last, YAMT runs
 // first and the others add to its copy. Only *NPXS10015 needs it: without
-// Tweaks/Plugins in a section, plugins there run in the order YAMT expects.
+// Tweaks Reborn in a section, plugins there run in the order YAMT expects.
 static bool yamt_moved;
 
 static bool is_yamt_line(const char *line) {
@@ -459,7 +460,7 @@ static bool edit_uninstall(Lines *ls) {
 
 // ---- install and uninstall ----
 
-// What Tweaks/Plugins' failsafe leaves in its folder when it has turned
+// What Tweaks Reborn's failsafe leaves in its folder when it has turned
 // itself, or its look at the other Settings pages, off.
 static const char *const FAILSAFE[] = {"disabled", "noprobe", "building", "strike"};
 #define FAILSAFE_COUNT 4
@@ -482,9 +483,9 @@ static bool install(void) {
 	log_add(COLOR_GOOD, "Copied tweaks.suprx (%d bytes) to " PLUGIN_PATH ".", len);
 
 	int changes = 0;
-	if (!change_config(edit_install, &changes, "The config had Tweaks/Plugins first under *NPXS10015 already."))
+	if (!change_config(edit_install, &changes, "The config had Tweaks Reborn first under *NPXS10015 already."))
 		return false;
-	log_add(COLOR_TEXT, "Tweaks/Plugins is first under *NPXS10015, the Settings app.");
+	log_add(COLOR_TEXT, "Tweaks Reborn is first under *NPXS10015, the Settings app.");
 	if (yamt_moved)
 		log_add(COLOR_TEXT, "Moved YAMT's line to the bottom of *NPXS10015, so the other plugins' pages in Devices show up.");
 
@@ -496,7 +497,7 @@ static bool install(void) {
 		sceIoRemove(path);
 	}
 	if (was_off)
-		log_add(COLOR_TEXT, "Tweaks/Plugins was turned off by its failsafe: it's on again.");
+		log_add(COLOR_TEXT, "Tweaks Reborn was turned off by its failsafe: it's on again.");
 	log_add(COLOR_GOOD, "Done. Restart the Vita, then open Settings.");
 	return true;
 }
@@ -504,7 +505,7 @@ static bool install(void) {
 static bool uninstall(void) {
 	log_clear();
 	int changes = 0;
-	if (!change_config(edit_uninstall, &changes, "The config had no Tweaks/Plugins line."))
+	if (!change_config(edit_uninstall, &changes, "The config had no Tweaks Reborn line."))
 		return false;
 	if (file_exists(PLUGIN_PATH)) {
 		if (sceIoRemove(PLUGIN_PATH) < 0) {
@@ -526,11 +527,11 @@ enum { MENU_INSTALL, MENU_UPDATE, MENU_UNINSTALL, MENU_PROJECTS, MENU_EXIT };
 static const char *const MENU[] = {"Install or update", "Check for a new version", "Uninstall", "My other projects",
                                    "Exit"};
 static const char *const MENU_HELP[] = {
-	"Copies Tweaks/Plugins to ur0:tai and puts it first under *NPXS10015 in taiHEN's config.txt. A copy of the config "
+	"Copies Tweaks Reborn to ur0:tai and puts it first under *NPXS10015 in taiHEN's config.txt. A copy of the config "
 	"is kept first.",
-	"Asks GitHub whether a newer Tweaks/Plugins is out. If it is, this installer can download it and update itself.",
-	"Takes Tweaks/Plugins out of config.txt and deletes the plugin. Your settings and logs stay.",
-	"More for the PS Vita by the author of Tweaks/Plugins. Select to see each one, and to install it from here.",
+	"Asks GitHub whether a newer Tweaks Reborn is out. If it is, this installer can download it and update itself.",
+	"Takes Tweaks Reborn out of config.txt and deletes the plugin. Your settings and logs stay.",
+	"More for the PS Vita by the author of Tweaks Reborn. Select to see each one, and to install it from here.",
 	"Leaves without changing anything.",
 };
 #define MENU_COUNT 5
@@ -618,13 +619,17 @@ static int rel_index, rel_top, rel_action, rel_scroll, rel_scroll_max;
 static bool data_files = true; // the switch: a release's data files are downloaded too
 static bool page_failed;       // the browser wouldn't open
 // The buttons of a right side.
-enum { ACT_DOWNLOAD, ACT_PAGE, ACT_INSTALL, ACT_DATA, ACT_RELEASE_PAGE };
+enum { ACT_DOWNLOAD, ACT_PAGE, ACT_INSTALL, ACT_DATA, ACT_RELEASE_PAGE, ACT_QR };
 typedef struct {
 	int kind;
 	char label[40];
 	char size[12]; // the download's, as the release lists it, or ""
 } Button;
-#define BUTTONS_MAX 3
+#define BUTTONS_MAX 4
+// View QR: the address of the page the button beside it opens, as a QR code over
+// the right side, to open it on a phone.
+static bool win_qr;
+static char qr_url[240];
 // Which of the two looks the kept copy of the overlay has (gfx_save).
 enum { CHROME_NONE, CHROME_MAIN, CHROME_WINDOW };
 static int chrome_kind;
@@ -725,7 +730,7 @@ static void render_projects(int chosen) {
 	}
 }
 
-// The overlay: the title, two glass panels (the menu, and what Tweaks/Plugins does or
+// The overlay: the title, two glass panels (the menu, and what Tweaks Reborn does or
 // what just happened) and the buttons along the bottom. The panels and title
 // never change, so they're drawn once and kept.
 static void render_ui(int view, int selected, bool installed, bool ok, const char *perf) {
@@ -734,12 +739,12 @@ static void render_ui(int view, int selected, bool installed, bool ok, const cha
 	} else {
 		gfx_begin();
 		gfx_font(FONT_TITLE);
-		gfx_text_shadow(40, 20, 54.0f, COLOR_TEXT, "Tweaks/Plugins");
+		gfx_text_shadow(40, 20, 54.0f, COLOR_TEXT, "Tweaks Reborn");
 		gfx_font(FONT_TEXT);
 		gfx_text_shadow(44, 90, 19.0f, COLOR_DIM, "Your plugins' settings in one place");
 		const char *version = VERSION_TEXT;
 		gfx_text_shadow(SCREEN_W - 40 - gfx_text_width(16.0f, version), 42, 16.0f, COLOR_DIM, version);
-		const char *credit = "Tweaks/Plugins by badmanwazzy37";
+		const char *credit = "Tweaks Reborn by badmanwazzy37";
 		gfx_text_shadow(SCREEN_W - 40 - gfx_text_width(16.0f, credit), 66, 16.0f, COLOR_DIM, credit);
 		gfx_panel(LEFT_X, PANEL_Y, 404, PANEL_H, 20, COLOR_PANEL, PANEL_ALPHA);
 		gfx_panel(RIGHT_X, PANEL_Y, 472, PANEL_H, 20, COLOR_PANEL, PANEL_ALPHA);
@@ -751,7 +756,7 @@ static void render_ui(int view, int selected, bool installed, bool ok, const cha
 	// left: the menu
 	gfx_dot(LEFT_X + 30, PANEL_Y + 31, 5, installed ? COLOR_GOOD : COLOR_DIM, 255);
 	gfx_text(LEFT_X + 46, PANEL_Y + 19, 16.0f, COLOR_DIM, 255,
-	         installed ? "Tweaks/Plugins is installed" : "Tweaks/Plugins isn't installed yet");
+	         installed ? "Tweaks Reborn is installed" : "Tweaks Reborn isn't installed yet");
 	for (int i = 0; i < MENU_COUNT; i++) {
 		int y = ROW_Y + i * ROW_H;
 		bool on = i == selected && view == VIEW_MENU;
@@ -761,11 +766,11 @@ static void render_ui(int view, int selected, bool installed, bool ok, const cha
 	}
 	gfx_text_wrap(LEFT_X + 32, PANEL_Y + 254, 344, 14.0f, 19, COLOR_DIM, MENU_HELP[selected]);
 
-	// right: what Tweaks/Plugins does, the other projects, or what just happened
+	// right: what Tweaks Reborn does, the other projects, or what just happened
 	if (view == VIEW_MENU && selected == MENU_PROJECTS) {
 		render_projects(-1);
 	} else if (view == VIEW_MENU) {
-		gfx_text(RIGHT_X + 24, PANEL_Y + 18, 16.0f, COLOR_ACCENT, 255, "What Tweaks/Plugins does");
+		gfx_text(RIGHT_X + 24, PANEL_Y + 18, 16.0f, COLOR_ACCENT, 255, "What Tweaks Reborn does");
 		for (int i = 0; i < FEATURE_COUNT; i++) {
 			int y = PANEL_Y + 50 + i * 46;
 			gfx_text(RIGHT_X + 24, y, 19.0f, COLOR_TEXT, 255, FEATURES[i][0]);
@@ -865,6 +870,8 @@ static int window_buttons(const Release *release, Button *b) {
 		snprintf(b[n++].label, sizeof(b[0].label), "Download");
 		b[n].kind = ACT_PAGE;
 		snprintf(b[n++].label, sizeof(b[0].label), "Open its page");
+		b[n].kind = ACT_QR;
+		snprintf(b[n++].label, sizeof(b[0].label), "View QR");
 		return n;
 	}
 	if (!release)
@@ -883,6 +890,8 @@ static int window_buttons(const Release *release, Button *b) {
 	}
 	b[n].kind = ACT_RELEASE_PAGE;
 	snprintf(b[n++].label, sizeof(b[0].label), "Open release page");
+	b[n].kind = ACT_QR;
+	snprintf(b[n++].label, sizeof(b[0].label), "View QR");
 	return n;
 }
 
@@ -963,6 +972,40 @@ static void pane_project(const LiveInfo *info) {
 }
 
 // A release's right side: its name, when it came out, and its notes.
+// View QR: qr_url as a QR code, black on a white square with its quiet border,
+// on the left of the right side, and what it opens beside it.
+#define QR_VERSION_MAX 10 // 57 x 57: 3 px a module still fits, and 174 bytes of address at level M
+static void pane_qr(void) {
+	static uint8_t qr[qrcodegen_BUFFER_LEN_FOR_VERSION(QR_VERSION_MAX)];
+	static uint8_t temp[qrcodegen_BUFFER_LEN_FOR_VERSION(QR_VERSION_MAX)];
+	int x = PANE_X + 8, y = PANE_Y + 4, side = PANE_H - 8;
+	if (!qrcodegen_encodeText(qr_url, temp, qr, qrcodegen_Ecc_MEDIUM, qrcodegen_VERSION_MIN, QR_VERSION_MAX,
+	                          qrcodegen_Mask_AUTO, true)) {
+		gfx_text_wrap(x, y, PANE_W - 16, 15.0f, 20, COLOR_BAD, "That address is too long for a QR code here.");
+		return;
+	}
+	int size = qrcodegen_getSize(qr), module = side / (size + 8); // 4 modules of white all round
+	side = module * (size + 8);
+	gfx_rect(x, y, side, side, RGB(255, 255, 255));
+	int left = x + module * 4, top = y + module * 4;
+	for (int r = 0; r < size; r++)
+		for (int c = 0; c < size;) { // each run of dark modules in a row as one rectangle
+			if (!qrcodegen_getModule(qr, c, r)) {
+				c++;
+				continue;
+			}
+			int from = c;
+			while (c < size && qrcodegen_getModule(qr, c, r))
+				c++;
+			gfx_rect(left + from * module, top + r * module, (c - from) * module, module, RGB(0, 0, 0));
+		}
+	int tx = x + side + 24, tw = PANE_X + PANE_W - 8 - tx;
+	gfx_text(tx, y + 4, 17.0f, COLOR_TEXT, 255, "Open it on a phone");
+	int ty = gfx_text_wrap(tx, y + 38, tw, 14.0f, 19, COLOR_DIM,
+	                       "Point the phone's camera at the code, then tap the link it shows.") + 14;
+	gfx_text_wrap(tx, ty, tw, 13.5f, 18, COLOR_ACCENT, qr_url);
+}
+
 static void pane_release(const LiveInfo *info, const Release *release) {
 	if (!release) {
 		const char *why = info->state == LIVE_FAILED  ? "GitHub couldn't be reached, and no releases are kept from before."
@@ -1090,6 +1133,8 @@ static void render_window(void) {
 		int y = PANE_Y + 38;
 		for (int i = 0; i < log_count && y < PANE_Y + PANE_H - 16; i++)
 			y = gfx_text_wrap(PANE_X + 8, y, PANE_W - 16, 14.0f, 18, log_color[i], log_text[i]) + 4;
+	} else if (win_qr) {
+		pane_qr();
 	} else if (win_level == LEVEL_PROJECTS) {
 		pane_project(&info);
 	} else {
@@ -1101,15 +1146,23 @@ static void render_window(void) {
 	Button buttons[BUTTONS_MAX];
 	int count = window_buttons(has_release ? &release : NULL, buttons), bx = PANE_X;
 	int chosen = win_level == LEVEL_PROJECTS ? win_action : rel_action;
+	int inner[BUTTONS_MAX], all = 0, pad = 32; // what each holds; less room round it if four don't fit
 	for (int i = 0; i < count; i++) {
 		const Button *b = &buttons[i];
-		int w = gfx_text_width(15.0f, b->label) + (b->size[0] ? gfx_text_width(12.5f, b->size) + 10 : 0) + 32;
+		inner[i] = gfx_text_width(15.0f, b->label) + (b->size[0] ? gfx_text_width(12.5f, b->size) + 10 : 0);
+		all += inner[i] + 10;
+	}
+	if (count > 0 && all - 10 + count * pad > PANE_W)
+		pad = (PANE_W - (all - 10)) / count > 12 ? (PANE_W - (all - 10)) / count : 12;
+	for (int i = 0; i < count; i++) {
+		const Button *b = &buttons[i];
+		int w = inner[i] + pad;
 		bool on = win_side && i == chosen && !win_job;
 		gfx_panel(bx, BUTTON_Y, w, BUTTON_H, 12, on ? COLOR_ACCENT : RGB(255, 255, 255), on ? 84 : 18);
 		uint32_t color = win_job || (b->kind == ACT_DATA && !data_files && !on) ? COLOR_DIM : COLOR_TEXT;
-		int tw = gfx_text(bx + 16, BUTTON_Y + 9, 15.0f, color, 255, b->label);
+		int tw = gfx_text(bx + pad / 2, BUTTON_Y + 9, 15.0f, color, 255, b->label);
 		if (b->size[0])
-			gfx_text(bx + 16 + tw + 10, BUTTON_Y + 12, 12.5f, win_job ? COLOR_DIM : COLOR_ACCENT, 255, b->size);
+			gfx_text(bx + pad / 2 + tw + 10, BUTTON_Y + 12, 12.5f, win_job ? COLOR_DIM : COLOR_ACCENT, 255, b->size);
 		bx += w + 10;
 	}
 
@@ -1119,6 +1172,8 @@ static void render_window(void) {
 		snprintf(hint, sizeof(hint), "One moment... Keep this app open.");
 	else if (win_job)
 		snprintf(hint, sizeof(hint), "%s%s: back", job_restart ? "START: restart the Vita now        " : "", back_name);
+	else if (win_qr)
+		snprintf(hint, sizeof(hint), "%s / %s: close the QR code", enter_name, back_name);
 	else if (page_failed)
 		snprintf(hint, sizeof(hint), "The browser wouldn't open. Its address is on the project's card.");
 	else if (win_side)
@@ -1305,7 +1360,7 @@ int main(void) {
 				view = VIEW_WINDOW;
 				win_level = LEVEL_PROJECTS;
 				win_project = win_action = win_scroll = win_photo = 0;
-				win_side = win_job = page_failed = false;
+				win_side = win_job = win_qr = page_failed = false;
 				live_ask(); // the newest releases and photos, in the background
 				redraw = true;
 			} else if (pressed & btn_enter) {
@@ -1340,6 +1395,11 @@ int main(void) {
 					scePowerRequestColdReset();
 				else if (pressed & (btn_enter | btn_back)) // either: there is only the one thing to do
 					win_job = false;
+			} else if (win_qr) { // the QR code is up: either closes it, back on its button
+				if (pressed & (btn_enter | btn_back))
+					win_qr = false;
+				else if (pressed & (SCE_CTRL_TRIANGLE | SCE_CTRL_START))
+					win_qr = false, view = VIEW_MENU;
 			} else if (!releases && (pressed & (SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER))) {
 				if (info.photos > 0)
 					win_photo = (win_photo + (pressed & SCE_CTRL_LTRIGGER ? info.photos - 1 : 1)) % info.photos;
@@ -1393,6 +1453,14 @@ int main(void) {
 						snprintf(uri, sizeof(uri), "webmodal: https://%s/releases/tag/%s", PROJECTS[win_project].where,
 						         chosen.tag);
 					page_failed = sceAppMgrLaunchAppByUri(0x20000, uri) < 0;
+				} else if (kind == ACT_QR) {
+					// the same page as the button before it, for a phone
+					if (releases)
+						snprintf(qr_url, sizeof(qr_url), "https://%s/releases/tag/%s", PROJECTS[win_project].where,
+						         chosen.tag);
+					else
+						snprintf(qr_url, sizeof(qr_url), "https://%s", PROJECTS[win_project].where);
+					win_qr = true;
 				} else if (kind == ACT_INSTALL) {
 					SceUInt64 before = sceKernelGetProcessTimeWide();
 					busy_clock = (double)(before - start) / 1000000.0;

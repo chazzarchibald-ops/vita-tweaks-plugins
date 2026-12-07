@@ -11,17 +11,17 @@ endif()
 project(tweaks_installer C)
 include("${VITASDK}/share/vita.cmake" REQUIRED)
 
-set(VITA_APP_NAME "Tweaks/Plugins Installer")
+set(VITA_APP_NAME "Tweaks Reborn Installer")
 set(VITA_TITLEID "TWKS00001")
-set(VITA_VERSION "01.00")
+set(VITA_VERSION "01.50")
 
 # The tweaks.suprx the VPK carries: the plugin's own build, next door.
 set(TWEAKS_SUPRX "${CMAKE_CURRENT_SOURCE_DIR}/../build/tweaks.suprx" CACHE FILEPATH "tweaks.suprx to bundle")
 if(NOT EXISTS "${TWEAKS_SUPRX}")
-  message(FATAL_ERROR "No tweaks.suprx at ${TWEAKS_SUPRX}: build Tweaks/Plugins first, or pass -DTWEAKS_SUPRX=<path>")
+  message(FATAL_ERROR "No tweaks.suprx at ${TWEAKS_SUPRX}: build Tweaks Reborn first, or pass -DTWEAKS_SUPRX=<path>")
 endif()
 
-# The Tweaks/Plugins version this installer carries: what "Check for a new
+# The Tweaks Reborn version this installer carries: what "Check for a new
 # version" compares the latest release on GitHub with.
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../tweaks.h" TWEAKS_VERSION_LINE REGEX "#define TWEAKS_VERSION ")
 string(REGEX REPLACE ".*\"([0-9.]+)\".*" "\\1" TWEAKS_VERSION "${TWEAKS_VERSION_LINE}")
@@ -31,17 +31,17 @@ endif()
 
 # For trying the update on a console before a release is the latest one, and
 # never for a release: -DUPDATE_TEST_TAG=1.1 -DUPDATE_TEST_HAVE=1.0 makes an
-# installer that says it carries Tweaks/Plugins 1.0 and asks GitHub for the
+# installer that says it carries Tweaks Reborn 1.0 and asks GitHub for the
 # 1.1 release by its tag, which finds a pre-release too. Its screen says
 # "Update test".
 set(UPDATE_TEST_TAG "" CACHE STRING "Test build: the release tag to ask GitHub for")
-set(UPDATE_TEST_HAVE "" CACHE STRING "Test build: the Tweaks/Plugins version to say it carries")
+set(UPDATE_TEST_HAVE "" CACHE STRING "Test build: the Tweaks Reborn version to say it carries")
 if(UPDATE_TEST_TAG AND UPDATE_TEST_HAVE)
   set(TWEAKS_VERSION "${UPDATE_TEST_HAVE}")
 endif()
 
 add_executable(tweaks_installer main.c gfx.c liquid.c files.c net.c json.c sha256.c sha1.c headbin.c package.c unzip.c
-               update.c projects.c lookup.c png.c live.c)
+               update.c projects.c lookup.c png.c live.c qrcodegen.c)
 target_compile_definitions(tweaks_installer PRIVATE TWEAKS_VERSION="${TWEAKS_VERSION}")
 if(UPDATE_TEST_TAG)
   target_compile_definitions(tweaks_installer PRIVATE UPDATE_TEST_TAG="${UPDATE_TEST_TAG}")
@@ -77,7 +77,7 @@ target_link_libraries(tweaks_installer
 # (update.c). Its package header is made on the console from the installer's own.
 set(UPDATER_SFO "${CMAKE_CURRENT_BINARY_DIR}/updater_param.sfo")
 add_custom_command(OUTPUT "${UPDATER_SFO}"
-  COMMAND ${VITA_MKSFOEX} -s APP_VER=01.00 -s TITLE_ID=TWKS00002 "Tweaks/Plugins Updater" "${UPDATER_SFO}"
+  COMMAND ${VITA_MKSFOEX} -s APP_VER=01.50 -s TITLE_ID=TWKS00002 "Tweaks Reborn Updater" "${UPDATER_SFO}"
   COMMENT "Generating the updater's param.sfo"
   VERBATIM
 )

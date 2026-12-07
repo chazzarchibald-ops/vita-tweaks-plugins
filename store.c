@@ -12,25 +12,25 @@
 #define MAX_PLUGIN_LINES 64
 
 static const char DEFAULT_CONFIG[] =
-	"# Tweaks/Plugins " TWEAKS_VERSION "\n"
+	"# Tweaks Reborn " TWEAKS_VERSION "\n"
 	"# enabled=0 turns the grouping off; Settings is back to normal the next time it opens.\n"
 	"enabled=1\n"
 	"# probe=0 stops the up-front check of the other Settings pages. Plugin pages are then\n"
 	"# listed from the launch after you first open the page they are on.\n"
 	"probe=1\n"
-	"# log=0 stops log.txt being written. Also a switch in Tweaks/Plugins Settings.\n"
+	"# log=0 stops log.txt being written. Also a switch in Tweaks Reborn Settings.\n"
 	"log=1\n"
 	"# reorder=0 leaves plugins that replace a whole Settings page (YAMT) where they are in the\n"
-	"# taiHEN config. Also a switch in Tweaks/Plugins Settings.\n"
+	"# taiHEN config. Also a switch in Tweaks Reborn Settings.\n"
 	"reorder=1\n"
-	"# The Icons page in Tweaks/Plugins Settings writes these: icon=<texture> for Tweaks/Plugins' row\n"
-	"# on Settings' first page, iconof=<id>:<texture> for a plugin's entry in Tweaks/Plugins.\n"
-	"# ownicons=0 leaves Settings' own icon file in use: Tweaks/Plugins' six icons show as the spanner.\n"
+	"# The Icons page in Tweaks Reborn Settings writes these: icon=<texture> for Tweaks Reborn's row\n"
+	"# on Settings' first page, iconof=<id>:<texture> for a plugin's entry in Tweaks Reborn.\n"
+	"# ownicons=0 leaves Settings' own icon file in use: Tweaks Reborn's six icons show as the spanner.\n"
 	"#\n"
 	"# log.txt lists every entry found, with its id. To fix one that's in the wrong place:\n"
-	"#   move=<id>  put it in Tweaks/Plugins even though it has a custom widget or looks like one of Sony's\n"
+	"#   move=<id>  put it in Tweaks Reborn even though it has a custom widget or looks like one of Sony's\n"
 	"#   keep=<id>  leave it where its plugin put it\n"
-	"# To rename an entry in Tweaks/Plugins:\n"
+	"# To rename an entry in Tweaks Reborn:\n"
 	"#   name=<id>:<title>  for example name=id_yamt:YAMT (built in)\n"
 	"# <id> is the id from log.txt, or the name you see: keep=yamt, move=Wi-Fi Turbo\n";
 
@@ -654,9 +654,9 @@ void config_set_shown(const char *id, const char *title, int shown, int custom) 
 
 // ---- the taiHEN config ----
 //
-// Tweaks/Plugins can turn the plugin lines of the taiHEN config on and off: off
+// Tweaks Reborn can turn the plugin lines of the taiHEN config on and off: off
 // puts a # straight in front of the line, on takes it away. Nothing else in the
-// file is touched, and the lines for HENkaku and for Tweaks/Plugins itself are
+// file is touched, and the lines for HENkaku and for Tweaks Reborn itself are
 // never shown or changed.
 
 #define TAI_FILE_MAX 16384

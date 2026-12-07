@@ -1,4 +1,4 @@
-// Draws the Tweaks/Plugins Installer's bubble (sce_sys/icon0.png, 128 x 128) and
+// Draws the Tweaks Reborn Installer's bubble (sce_sys/icon0.png, 128 x 128) and
 // its LiveArea (the 840 x 500 background and the 280 x 158 start gate). The
 // bubble is the "Rows" design: your plugins as rows of one list, the middle one
 // chosen. The LiveArea is "Gather": loose rows run into one hub, where the gate
@@ -24,6 +24,8 @@ public static class TwArt {
 	static readonly Color Top = Color.FromArgb(14, 16, 24), Bottom = Color.FromArgb(28, 34, 62);
 	static readonly Color Text = Color.FromArgb(236, 236, 240), Dim = Color.FromArgb(168, 174, 190);
 	static readonly Color Accent = Color.FromArgb(124, 192, 255);
+	// "Reborn": the ring that comes round again, amber into magenta
+	static readonly Color Ember = Color.FromArgb(255, 184, 76), Rose = Color.FromArgb(255, 84, 150);
 	// edge and core of a ball: violet, teal, magenta, blue
 	static readonly Color[][] Hues = {
 		new[] { Color.FromArgb(92, 24, 228), Color.FromArgb(200, 130, 255) },
@@ -142,6 +144,54 @@ public static class TwArt {
 		}
 	}
 
+	// The Reborn ring: an arc of `sweep` degrees from `start` (clockwise, from
+	// three o'clock), amber at its tail and magenta at its head, where an arrow
+	// points on round into the gap. A soft wide pass under it glows.
+	static void Ring(Graphics g, float cx, float cy, float r, float width, float start, float sweep) {
+		RectangleF box = new RectangleF(cx - r, cy - r, r * 2, r * 2);
+		double end = (start + sweep) * Math.PI / 180;
+		float ex = cx + r * (float)Math.Cos(end), ey = cy + r * (float)Math.Sin(end);
+		foreach (float[] pass in new[] { new[] { 2.6f, 0.22f }, new[] { 1f, 1f } })
+			using (LinearGradientBrush brush = new LinearGradientBrush(new PointF(cx - r, cy + r), new PointF(cx + r, cy - r),
+			                                                           Color.FromArgb((int)(255 * pass[1]), Ember),
+			                                                           Color.FromArgb((int)(255 * pass[1]), Rose)))
+			using (Pen pen = new Pen(brush, width * pass[0])) {
+				pen.StartCap = LineCap.Round;
+				g.DrawArc(pen, box, start, sweep);
+			}
+		// the arrowhead: along the way round (the tangent), as wide as the ring and then some
+		float tx = -(float)Math.Sin(end), ty = (float)Math.Cos(end), nx = (float)Math.Cos(end), ny = (float)Math.Sin(end);
+		float back = width * 0.2f, reach = width * 1.5f, half = width * 1.25f;
+		PointF[] head = {
+			new PointF(ex + tx * reach, ey + ty * reach),
+			new PointF(ex - tx * back + nx * half, ey - ty * back + ny * half),
+			new PointF(ex - tx * back - nx * half, ey - ty * back - ny * half),
+		};
+		using (SolidBrush b = new SolidBrush(Rose))
+			g.FillPolygon(b, head);
+	}
+
+	// s in the Reborn colours, amber to magenta across its width.
+	static void WriteWarm(Graphics g, string s, Font f, float x, float y) {
+		float w = Math.Max(1, Width(g, s, f));
+		using (LinearGradientBrush b = new LinearGradientBrush(new PointF(x - 1, 0), new PointF(x + w + 1, 0), Ember, Rose))
+			g.DrawString(s, f, b, x, y, StringFormat.GenericTypographic);
+	}
+
+	// "Tweaks Reborn": "Tweaks" in white, "Reborn" warm, each over a shadow. Returns the width.
+	static float Name(Graphics g, Font f, float x, float y, bool draw) {
+		// (GenericTypographic drops a trailing space when it measures, so the space is measured between two letters)
+		float space = Width(g, "T T", f) - Width(g, "TT", f);
+		float first = Width(g, "Tweaks", f) + space, all = first + Width(g, "Reborn", f);
+		if (!draw)
+			return all;
+		Write(g, "Tweaks", f, Color.FromArgb(150, 0, 0, 0), x + 1, y + 2);
+		Write(g, "Reborn", f, Color.FromArgb(150, 0, 0, 0), x + first + 1, y + 2);
+		Write(g, "Tweaks", f, Text, x, y);
+		WriteWarm(g, "Reborn", f, x + first, y);
+		return all;
+	}
+
 	static float Width(Graphics g, string s, Font f) {
 		return g.MeasureString(s, f, 4000, StringFormat.GenericTypographic).Width;
 	}
@@ -183,8 +233,10 @@ public static class TwArt {
 		using (Bitmap big = new Bitmap(512, 512, PixelFormat.Format32bppArgb))
 		using (Graphics g = Begin(big, 4)) {
 			Ground(g, 128, 128, Color.FromArgb(12, 14, 24), Color.FromArgb(30, 38, 74));
-			Glow(g, 64, 62, 64, Color.FromArgb(10, 200, 180), 0.32f);
-			Rows(g, 22, 31, 1, 1);
+			Glow(g, 64, 64, 64, Color.FromArgb(10, 200, 180), 0.26f);
+			Glow(g, 64, 64, 56, Rose, 0.10f);
+			Ring(g, 64, 64, 47, 6.5f, -40, 290);
+			Rows(g, 64 - 84 * 0.74f / 2, 64 - 67 * 0.74f / 2, 0.74f, 1);
 			return Shrink(big, 128, 128);
 		}
 	}
@@ -226,7 +278,7 @@ public static class TwArt {
 					g.DrawPath(pen, panel);
 			}
 			using (Font label = new Font(body, 13, FontStyle.Regular, GraphicsUnit.Pixel))
-				Write(g, "Tweaks/Plugins", label, Color.FromArgb(230, 236, 236, 240), 616, 112);
+				Write(g, "Tweaks Reborn", label, Color.FromArgb(230, 236, 236, 240), 616, 112);
 			using (SolidBrush b = new SolidBrush(Color.FromArgb(36, 255, 255, 255)))
 				g.FillRectangle(b, 612, 138, 188, 1);
 			for (int i = 0; i < 4; i++) {
@@ -235,7 +287,9 @@ public static class TwArt {
 				Row(g, 616, y, one * 1.2f, Hues[hues[i]], i == 0, 1, bars[i]);
 			}
 			Glow(g, hub.X, hub.Y, 110, teal, 0.4f);
-			Orb(g, hub.X, hub.Y, 26, Hues[1], 1);
+			Glow(g, hub.X, hub.Y, 70, Rose, 0.18f);
+			Ring(g, hub.X, hub.Y, 40, 6, -40, 290);
+			Orb(g, hub.X, hub.Y, 24, Hues[1], 1);
 			// the name stands on a darker foot
 			using (LinearGradientBrush foot = new LinearGradientBrush(new PointF(0, 318), new PointF(0, H + 1),
 			                                                          Color.FromArgb(0, 12, 14, 24), Color.FromArgb(236, 12, 14, 24)))
@@ -243,13 +297,12 @@ public static class TwArt {
 			using (Font name = new Font(title, 46, FontStyle.Regular, GraphicsUnit.Pixel))
 			using (Font small = new Font(body, 12.5f, FontStyle.Regular, GraphicsUnit.Pixel))
 			using (Font line = new Font(body, 15, FontStyle.Regular, GraphicsUnit.Pixel)) {
-				Write(g, "Tweaks/Plugins", name, Color.FromArgb(150, 0, 0, 0), 37, 394);
-				Write(g, "Tweaks/Plugins", name, Text, 36, 392);
-				float after = 36 + Width(g, "Tweaks/Plugins", name) + 14;
-				Spaced(g, "INSTALLER", small, Accent, after, 421, 4.2f, true);
+				float after = 36 + Name(g, name, 36, 386, true) + 14;
+				Spaced(g, "INSTALLER", small, Accent, after, 415, 4.2f, true);
+				Write(g, "Formerly Tweaks/Plugins", small, Dim, 38, 446);
 				string a = "Your plugins' settings", b = "in one place";
-				Write(g, a, line, Text, W - 34 - Width(g, a, line), 398);
-				Write(g, b, line, Text, W - 34 - Width(g, b, line), 422);
+				Write(g, a, line, Text, W - 34 - Width(g, a, line), 392);
+				Write(g, b, line, Text, W - 34 - Width(g, b, line), 416);
 			}
 			return Shrink(big, W, H);
 		}
@@ -261,15 +314,14 @@ public static class TwArt {
 		using (Bitmap big = new Bitmap(W * 3, H * 3, PixelFormat.Format32bppArgb))
 		using (Graphics g = Begin(big, 3)) {
 			Ground(g, W, H, Color.FromArgb(12, 14, 24), Color.FromArgb(30, 38, 74));
-			Glow(g, 140, 60, 150, Color.FromArgb(10, 200, 180), 0.30f);
-			Orb(g, 118, 24, 5, Hues[0], 1);
+			Glow(g, 140, 60, 150, Color.FromArgb(10, 200, 180), 0.26f);
+			Glow(g, 140, 24, 40, Rose, 0.16f);
+			Ring(g, 140, 24, 13, 2.6f, -40, 290);
 			Orb(g, 140, 24, 6.5f, Hues[1], 1);
-			Orb(g, 162, 24, 5, Hues[2], 1);
-			using (Font name = new Font(title, 31, FontStyle.Regular, GraphicsUnit.Pixel))
+			using (Font name = new Font(title, 30, FontStyle.Regular, GraphicsUnit.Pixel))
 			using (Font small = new Font(body, 10.5f, FontStyle.Regular, GraphicsUnit.Pixel)) {
-				float w = Width(g, "Tweaks/Plugins", name);
-				Write(g, "Tweaks/Plugins", name, Color.FromArgb(150, 0, 0, 0), 140 - w / 2 + 1, 48);
-				Write(g, "Tweaks/Plugins", name, Text, 140 - w / 2, 46);
+				float w = Name(g, name, 0, 0, false);
+				Name(g, name, 140 - w / 2, 46, true);
 				float sw = Spaced(g, "INSTALLER", small, Accent, 0, 0, 3.6f, false);
 				Spaced(g, "INSTALLER", small, Accent, 140 - sw / 2, 88, 3.6f, true);
 			}

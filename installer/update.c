@@ -98,7 +98,7 @@ UpdateFound update_check(const char *have, UpdateInfo *info, UpdateSay say) {
 	if (!json_string(answer, "tag_name", info->tag, sizeof(info->tag)) || !is_version(info->tag)) {
 		say(SAY_BAD, false, "GitHub's answer has no version in it.");
 	} else if (version_compare(info->tag, have) <= 0) {
-		say(SAY_GOOD, false, "This installer has the latest Tweaks/Plugins (%s).", have);
+		say(SAY_GOOD, false, "This installer has the latest Tweaks Reborn (%s).", have);
 		found = UPDATE_NONE;
 	} else {
 		// the release's file named ASSET, and what GitHub says of it
@@ -115,7 +115,7 @@ UpdateFound update_check(const char *have, UpdateInfo *info, UpdateSay say) {
 			json_string(asset, "digest", digest, sizeof(digest));
 			json_string(asset, "browser_download_url", info->url, sizeof(info->url));
 		}
-		say(SAY_TEXT, false, "Tweaks/Plugins %s is out. This installer has %s.", info->tag, have);
+		say(SAY_TEXT, false, "Tweaks Reborn %s is out. This installer has %s.", info->tag, have);
 		if (!asset) {
 			say(SAY_BAD, false, "That release has no " ASSET " to update with.");
 		} else if (strncmp(info->url, DOWNLOADS, strlen(DOWNLOADS)) != 0 || info->size <= 0 || info->size > VPK_MAX ||
@@ -324,7 +324,7 @@ bool update_install(const UpdateInfo *info, UpdateSay say) {
 
 	// it unpacks whole, and it is this app
 	if (!vpk_unpack(vpk, len, entries, &count, files)) {
-		say(SAY_BAD, false, "The download doesn't unpack as the Tweaks/Plugins Installer. Nothing was changed.");
+		say(SAY_BAD, false, "The download doesn't unpack as the Tweaks Reborn Installer. Nothing was changed.");
 		goto done;
 	}
 	for (int i = 0; i < FILES_MAX; i++)
@@ -339,7 +339,7 @@ bool update_install(const UpdateInfo *info, UpdateSay say) {
 
 	ok = updater_install(digest, len, info->tag, say);
 	if (ok)
-		say(SAY_GOOD, false, "Tweaks/Plugins %s is ready to install. The updater does it, and opens the new installer.",
+		say(SAY_GOOD, false, "Tweaks Reborn %s is ready to install. The updater does it, and opens the new installer.",
 		    info->tag);
 	else
 		say(SAY_TEXT, false, "Nothing was changed. You can install the kept VPK with VitaShell instead.");
@@ -374,7 +374,7 @@ bool update_finish(UpdateSay say) {
 		return false;
 	}
 	free(job);
-	say(SAY_DIM, false, "Installing Tweaks/Plugins %s from " KEPT_VPK "...", tag);
+	say(SAY_DIM, false, "Installing Tweaks Reborn %s from " KEPT_VPK "...", tag);
 
 	// the VPK is still the one the installer checked
 	vpk = (uint8_t *)file_read(KEPT_VPK, VPK_MAX, &len);
@@ -385,7 +385,7 @@ bool update_finish(UpdateSay say) {
 		goto done;
 	}
 	if (!vpk_unpack(vpk, len, entries, &count, files)) {
-		say(SAY_BAD, false, "The VPK doesn't unpack as the Tweaks/Plugins Installer. Nothing was changed.");
+		say(SAY_BAD, false, "The VPK doesn't unpack as the Tweaks Reborn Installer. Nothing was changed.");
 		goto done;
 	}
 	head = (uint8_t *)file_read(HEAD_FILE, HEADBIN_MAX, &head_len);
@@ -427,7 +427,7 @@ bool update_finish(UpdateSay say) {
 	}
 	ok = true;
 	file_remove_tree(WORK_DIR);
-	say(SAY_GOOD, false, "The installer is updated, with Tweaks/Plugins %s. Opening it...", tag);
+	say(SAY_GOOD, false, "The installer is updated, with Tweaks Reborn %s. Opening it...", tag);
 done:
 	if (!ok)
 		say(SAY_TEXT, false, "You can install " KEPT_VPK " with VitaShell instead.");

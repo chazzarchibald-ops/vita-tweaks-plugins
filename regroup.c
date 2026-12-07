@@ -286,7 +286,7 @@ static int put_without(const char *xml, int from, int to, const tw_block_t *bloc
 	return put(out, out_size, pos, xml + cur, to - cur);
 }
 
-// Where the Tweaks/Plugins row goes: after HENkaku's row, else after airplane mode,
+// Where the Tweaks Reborn row goes: after HENkaku's row, else after airplane mode,
 // else first in the top menu.
 static int root_insert_point(const char *xml, int size) {
 	static const char *const anchors[][2] = {
@@ -337,7 +337,7 @@ int tw_build_root(const char *xml, int size, const tw_block_t *blocks, int nbloc
 	if (put(out, out_size, &pos, g_list_open, sizeof(g_list_open) - 1) < 0) return -1;
 	if (put(out, out_size, &pos, icon, str_len(icon)) < 0) return -1;
 	if (put(out, out_size, &pos, g_list_open_end, sizeof(g_list_open_end) - 1) < 0) return -1;
-	// The plugins first, then our own rows (Tweaks/Plugins Settings) below them.
+	// The plugins first, then our own rows (Tweaks Reborn Settings) below them.
 	if (put(out, out_size, &pos, extra, extra_len) < 0) return -1;
 	if (extra_len == 0 &&
 			put(out, out_size, &pos, g_list_empty, sizeof(g_list_empty) - 1) < 0)

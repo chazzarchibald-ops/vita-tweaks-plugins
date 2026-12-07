@@ -1,4 +1,4 @@
-// Tweaks/Plugins' own icons in Settings.
+// Tweaks Reborn's own icons in Settings.
 //
 // Settings' top menu (and every page under it, ours included) takes its icons
 // from the textures in vs0:app/NPXS10015/system_settings_plugin.rco, by name.

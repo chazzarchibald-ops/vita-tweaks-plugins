@@ -1,4 +1,4 @@
-// Checks GitHub for a newer Tweaks/Plugins release and, if its installer VPK is there,
+// Checks GitHub for a newer Tweaks Reborn release and, if its installer VPK is there,
 // downloads it and has the system install it in this app's place, by way of
 // an updater: this same program, installed under a second title ID.
 //
@@ -25,7 +25,7 @@ typedef struct {
 
 typedef enum { UPDATE_FAILED, UPDATE_NONE, UPDATE_READY } UpdateFound;
 
-// have: the Tweaks/Plugins version this installer carries.
+// have: the Tweaks Reborn version this installer carries.
 UpdateFound update_check(const char *have, UpdateInfo *info, UpdateSay say);
 // In the installer: downloads and checks the VPK, keeps it in ux0:data, and
 // installs the updater. True if the updater is ready to be opened.

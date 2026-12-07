@@ -1,9 +1,9 @@
-// The Settings app (NPXS10015) side of Tweaks/Plugins: the only side there is.
+// The Settings app (NPXS10015) side of Tweaks Reborn: the only side there is.
 //
 // Same recipe as Engram's settings.cpp and HENkaku: hook SceSettings'
 // sceKernelLoadStartModule to wait for system_settings_core.suprx, and hook
 //   - scePafMiscLoadXmlLayout, to edit each page's XML on its way to the parser:
-//     the top menu gets the Tweaks/Plugins list, and other pages lose the
+//     the top menu gets the Tweaks Reborn list, and other pages lose the
 //     entries that list now holds;
 //   - scePafToplevelGetText, for our own few strings.
 //
@@ -81,7 +81,7 @@ size_t strlen(const char *s) {
 typedef int (*LoadXmlLayout)(void *out, void *buf, int size, void *a4);
 
 static Config cfg;
-static tw_idset_t grouped; // ids in this launch's Tweaks/Plugins list
+static tw_idset_t grouped; // ids in this launch's Tweaks Reborn list
 static tw_block_t blocks[TW_MAX_BLOCKS];
 static tw_block_t probe_blocks[TW_MAX_BLOCKS];
 
@@ -164,13 +164,13 @@ static int list_reserve(int more) {
 
 // ---- every plugin entry found ----
 //
-// Listed or left in place: each gets a switch under Tweaks/Plugins Settings.
+// Listed or left in place: each gets a switch under Tweaks Reborn Settings.
 
 typedef struct {
 	char id[TW_ID_LEN];
 	char title[TW_ID_LEN]; // its own title: a text id its plugin answers for, or plain text
 	int custom;            // has a <user_custom>: only listed if move= says so
-	int shown;             // listed in Tweaks/Plugins; the switch changes it for the next launch
+	int shown;             // listed in Tweaks Reborn; the switch changes it for the next launch
 } Found;
 
 static Found found[TW_MAX_IDS];
@@ -191,7 +191,7 @@ static void found_add(const char *id, const char *title, int custom, int shown) 
 
 static const char *usable_icon(const char *tex);
 
-// Adds one plugin entry to Tweaks/Plugins, under its name= title and with its
+// Adds one plugin entry to Tweaks Reborn, under its name= title and with its
 // iconof= icon if it has them.
 static void add_entry(const char *id, const char *block, int len) {
 	if (tw_idset_has(&grouped, id))
@@ -226,7 +226,7 @@ static void add_entry(const char *id, const char *block, int len) {
 static void log_blocks(const tw_block_t *b, int n) {
 	for (int i = 0; i < n; i++)
 		log_line("  %s%s\n", b[i].id,
-		         b[i].kept       ? " (left in place: switched off in Tweaks/Plugins Settings, or keep= in the config)"
+		         b[i].kept       ? " (left in place: switched off in Tweaks Reborn Settings, or keep= in the config)"
 		         : !b[i].movable ? " (has a custom widget, left in place: move= it to try anyway)"
 		         : b[i].buttons  ? " (has buttons: if they stop working here, keep= it)"
 		                         : "");
@@ -512,7 +512,7 @@ static void note_misplaced(const char *path) {
 static TaiConfig tai;
 
 // Reorder Page Replacers: moves each such plugin's line to the bottom of
-// *NPXS10015, so that from the next reboot it runs first (with Tweaks/Plugins
+// *NPXS10015, so that from the next reboot it runs first (with Tweaks Reborn
 // first in the section, the others run from the bottom line up).
 static void reorder_replacers(void) {
 	for (int i = 0; i < nmisplaced; i++) {
@@ -572,8 +572,8 @@ static void probe_capture(const char *xml, int size) {
 
 // ---- our own rows ----
 //
-// At the bottom of Tweaks/Plugins, below the plugins:
-//   Tweaks/Plugins Settings
+// At the bottom of Tweaks Reborn, below the plugins:
+//   Tweaks Reborn Settings
 //     Write Log                a switch
 //     Reorder Page Replacers   a switch: move the line of a plugin that swaps a
 //                              whole page to the end of *NPXS10015 (report_replaced)
@@ -742,7 +742,7 @@ static int build_own_rows(Mem *rows) {
 	}
 	xml_put(rows, &pos, "</setting_list>\n");
 	if (pos < 0) {
-		log_line("no room to build the Tweaks/Plugins Settings rows\n");
+		log_line("no room to build the Tweaks Reborn Settings rows\n");
 		mem_free(rows);
 		return 0;
 	}
@@ -822,7 +822,7 @@ static void set_icon_choice(int r, int k) {
 	const char *label = k >= 0 ? ICON_CHOICE[k].label : r == 0 ? "the default" : "its own";
 	if (r == 0) {
 		config_set_text("icon=", tex);
-		log_line("Tweaks/Plugins' icon: %s from the next launch\n", label);
+		log_line("Tweaks Reborn's icon: %s from the next launch\n", label);
 	} else {
 		char prefix[TW_ID_LEN + 12];
 		sceClibSnprintf(prefix, sizeof(prefix), "iconof=%s:", found[r - 1].id);
@@ -858,7 +858,7 @@ static void setting_set(const char *name, int value) {
 		// Takes effect when the top menu is next built: the next time Settings opens.
 		found[i].shown = value;
 		config_set_shown(found[i].id, found[i].title, value, found[i].custom);
-		log_line("%s: %s from the next launch\n", found[i].id, value ? "listed in Tweaks/Plugins" : "left in place");
+		log_line("%s: %s from the next launch\n", found[i].id, value ? "listed in Tweaks Reborn" : "left in place");
 	} else if ((i = key_index(name, "tai_", tai.nlines)) >= 0) {
 		tai_set(&tai, i, value);
 	}
@@ -907,7 +907,7 @@ static void edit_root(void *out, void **buf, int *size, void *a4, Mem *done) {
 	if (rows_len)
 		mem_free(&rows);
 	mem_free(&list);
-	log_line("Tweaks/Plugins holds %d entries; top menu now %d bytes\n", grouped.count, len);
+	log_line("Tweaks Reborn holds %d entries; top menu now %d bytes\n", grouped.count, len);
 	if (top_icon())
 		log_line("our row's icon in the top menu: %s\n", top_icon());
 	if (len < 0) {
@@ -924,7 +924,7 @@ static void edit_root(void *out, void **buf, int *size, void *a4, Mem *done) {
 //
 // The guard file (see tweaks.h) is there from module_start until the top menu has
 // been on screen for a few seconds. A launch that finds it knows the last one
-// ended badly, and two of those in a row turn Tweaks/Plugins off, so a bad edit
+// ended badly, and two of those in a row turn Tweaks Reborn off, so a bad edit
 // can't lock anyone out of Settings. One alone doesn't: closing Settings within
 // seconds of opening it looks the same from here.
 
@@ -963,7 +963,7 @@ static void edit_page(const char *page, void **buf, int *size, Mem *done) {
 	const char *xml = (const char *)*buf;
 
 	// The fallback cache only has names to go by. Entries left in place are
-	// remembered too, so they keep their switch under Tweaks/Plugins Settings.
+	// remembered too, so they keep their switch under Tweaks Reborn Settings.
 	int n = tw_find_blocks(xml, *size, &cfg.rules, tw_match_page, NULL, blocks, TW_MAX_BLOCKS);
 	cache_store(page, xml, blocks, n);
 
@@ -1017,7 +1017,7 @@ static const char *text_for(const char *id) {
 	if (!str_starts(id, "tw_"))
 		return NULL;
 	if (str_eq(id, "tw_title"))
-		return "Tweaks/Plugins";
+		return "Tweaks Reborn";
 	if (str_eq(id, "tw_empty_title"))
 		return "No plugin settings yet";
 	if (str_eq(id, "tw_empty_text"))
@@ -1025,24 +1025,24 @@ static const char *text_for(const char *id) {
 	if (str_eq(id, "tw_about_title"))
 		return "Version " TWEAKS_VERSION;
 	if (str_eq(id, "tw_about_text"))
-		return "Tweaks/Plugins by badmanwazzy37";
+		return "Tweaks Reborn by badmanwazzy37";
 	if (str_eq(id, "tw_t_log"))
 		return "Write Log";
 	if (str_eq(id, "tw_h_log"))
-		return "Records what Tweaks/Plugins finds each time Settings opens, in ur0:data/tweaks/log.txt. "
+		return "Records what Tweaks Reborn finds each time Settings opens, in ur0:data/tweaks/log.txt. "
 		       "Leave it on if you want to report a problem.";
 	if (str_eq(id, "tw_t_icons"))
 		return "Icons";
 	if (str_eq(id, "tw_n_icons_t"))
 		return "Icons in Settings";
 	if (str_eq(id, "tw_n_icons"))
-		return "Tweaks/Plugins is its row on Settings' first page; below it, the plugins listed in Tweaks/Plugins. "
+		return "Tweaks Reborn is its row on Settings' first page; below it, the plugins listed in Tweaks Reborn. "
 		       "Tick the icon you want. The tick moves when you open the page again, and the icon changes the next time Settings opens.";
 	if (str_eq(id, "tw_n_icons_off"))
-		return "Tweaks/Plugins' own icons (Rows to Tiles) need ur0:data/tweaks/system_settings_plugin.rco, which "
+		return "Tweaks Reborn's own icons (Rows to Tiles) need ur0:data/tweaks/system_settings_plugin.rco, which "
 		       "couldn't be made: until it is, they show as the spanner. The log says why.";
 	if (str_eq(id, "tw_t_ic_top"))
-		return "Tweaks/Plugins";
+		return "Tweaks Reborn";
 	if (str_eq(id, "tw_ici_own"))
 		return "The plugin's own";
 	if (str_starts(id, "tw_ici_")) {
@@ -1060,13 +1060,13 @@ static const char *text_for(const char *id) {
 		       "other plugins added to it. On: such a plugin's line is moved to the bottom of *NPXS10015 in the "
 		       "taiHEN config, so it goes first. Takes effect after a reboot.";
 	if (str_eq(id, "tw_t_settings"))
-		return "Tweaks/Plugins Settings";
+		return "Tweaks Reborn Settings";
 	if (str_eq(id, "tw_t_found"))
 		return "Plugins in Settings";
 	if (str_eq(id, "tw_n_found_t"))
-		return "Show in Tweaks/Plugins";
+		return "Show in Tweaks Reborn";
 	if (str_eq(id, "tw_n_found"))
-		return "On: the plugin's settings are listed in Tweaks/Plugins. Off: they stay where the plugin put them. "
+		return "On: the plugin's settings are listed in Tweaks Reborn. Off: they stay where the plugin put them. "
 		       "Changes apply the next time Settings opens.";
 	if (str_eq(id, "tw_t_tai"))
 		return "taiHEN Plugins";
@@ -1463,7 +1463,7 @@ int module_start(SceSize args, void *argp) {
 		char path[64], line[160];
 		sceClibSnprintf(path, sizeof(path), DATA_DIR "/log_%s.txt", title_id);
 		sceClibSnprintf(line, sizeof(line),
-		                "Tweaks/Plugins " TWEAKS_VERSION " was loaded into %s, not the Settings app (" SETTINGS_TITLE_ID
+		                "Tweaks Reborn " TWEAKS_VERSION " was loaded into %s, not the Settings app (" SETTINGS_TITLE_ID
 		                "), and did nothing. List tweaks.suprx under *" SETTINGS_TITLE_ID " only.\n",
 		                title_id);
 		SceUID fd = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
@@ -1482,7 +1482,7 @@ int module_start(SceSize args, void *argp) {
 	SceDateTime now;
 	sceClibMemset(&now, 0, sizeof(now));
 	sceRtcGetCurrentClockLocalTime(&now);
-	log_line("\n== Tweaks/Plugins " TWEAKS_VERSION " in Settings (%s), %04d-%02d-%02d %02d:%02d:%02d\n",
+	log_line("\n== Tweaks Reborn " TWEAKS_VERSION " in Settings (%s), %04d-%02d-%02d %02d:%02d:%02d\n",
 	         ret >= 0 ? title_id : "title id unknown", now.year, now.month, now.day, now.hour, now.minute, now.second);
 	log_system(&info);
 
@@ -1493,11 +1493,11 @@ int module_start(SceSize args, void *argp) {
 		int probing = str_starts(last_step, "probing") || str_starts(last_step, "looking for Sony");
 		if (probing && !file_exists(NOPROBE_PATH)) {
 			// Checking the other pages is the part most likely to differ between
-			// firmwares, and Tweaks/Plugins works without it: that one part goes.
+			// firmwares, and Tweaks Reborn works without it: that one part goes.
 			switch_set(NOPROBE_PATH);
 			log_line("that was the up-front check of the other pages, so it is now off\n");
 		}
-		// Otherwise Tweaks/Plugins carries on. It no longer turns itself off after
+		// Otherwise Tweaks Reborn carries on. It no longer turns itself off after
 		// two bad launches in a row; the log says where each one stopped.
 	}
 	// Left by a version that turned itself off after two bad launches: only that

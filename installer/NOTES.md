@@ -291,3 +291,9 @@ sends, and DV E36 verifies with it alone. `make_ca_certs.ps1 -Extra <pem>` takes
 roots from a file (still only by fingerprint); after that it reads them back
 from ca_certs.h. With the 7, every GitHub host verifies on both chains without
 partial chain.
+
+## 1.5: Tweaks Reborn, and View QR
+
+- **Renamed to Tweaks Reborn** (formerly Tweaks/Plugins) everywhere it is shown: Settings, the installer, its app names, the art. What isn't shown stays, so 1.1 installs carry on: `tweaks.suprx`, `ur0:data/tweaks`, the config and registry keys, the title IDs TWKS00001/TWKS00002, the repo address and the release file names. A 1.1 installer updates to 1.5 because it checks the new VPK by title ID, not by name. The notes above keep the old name.
+- **Art:** `design/TwArt.cs` adds the Reborn ring (amber into magenta, an arrow pointing on round into its gap) around the bubble's rows, the LiveArea's hub and the gate's ball, and writes "Reborn" in the same colours.
+- **View QR** in My other projects, beside Open its page and each Open release page: the same address as a QR code over the right side. Encoded by Nayuki's qrcodegen 1.8.0 (`qrcodegen.c`/`.h`, MIT, unchanged), drawn with `gfx_rect` (gfx_panel adds a light edge that would spoil the modules). Four buttons at a release don't fit at the usual padding, so the padding shrinks to fit.

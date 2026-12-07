@@ -250,6 +250,12 @@ void gfx_panel(int x, int y, int w, int h, int radius, uint32_t rgb, int alpha) 
 		}
 }
 
+void gfx_rect(int x, int y, int w, int h, uint32_t rgb) {
+	for (int j = y < 0 ? 0 : y; j < y + h && j < SCREEN_H; j++)
+		for (int i = x < 0 ? 0 : x; i < x + w && i < SCREEN_W; i++)
+			over_px(j * SCREEN_W + i, rgb, 255);
+}
+
 void gfx_image(int x, int y, int w, int h, int radius, const uint8_t *rgb) {
 	float cx = (float)x + (float)w * 0.5f, cy = (float)y + (float)h * 0.5f;
 	for (int j = 0; j < h; j++) {

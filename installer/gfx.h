@@ -31,6 +31,8 @@ const LiquidLayers *gfx_layers(void);
 
 // A rounded panel of tinted glass with a faint edge.
 void gfx_panel(int x, int y, int w, int h, int radius, uint32_t rgb, int alpha);
+// A plain filled rectangle, with no edge.
+void gfx_rect(int x, int y, int w, int h, uint32_t rgb);
 // A filled circle.
 void gfx_dot(int cx, int cy, int radius, uint32_t rgb, int alpha);
 // A picture with rounded corners: w x h pixels of red, green and blue, a byte each.
