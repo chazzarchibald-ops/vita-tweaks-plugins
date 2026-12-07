@@ -598,8 +598,10 @@ static const Project PROJECTS[] = {
 // that order), and the folder its screenshots are in, which its photos are
 // made from.
 static const LiveSource LIVE[PROJECT_COUNT] = {
-	{"engram", ENGRAM_REPO, "screenshots", {ENGRAM_VPK, NULL, NULL}},
-	{"cyberflow", CYBERFLOW_REPO, "Media/Screenshots", {CYBERFLOW_VPK, CYBERFLOW_DATA, NULL}},
+	// Engram's bubble comes from its newest release's VPK (its installer: the app Install puts on the
+	// home screen). CyberFlow's VPK is 15 MB, too much to fetch for a bubble: it keeps the one built in.
+	{"engram", ENGRAM_REPO, "screenshots", {ENGRAM_VPK, NULL, NULL}, ENGRAM_VPK},
+	{"cyberflow", CYBERFLOW_REPO, "Media/Screenshots", {CYBERFLOW_VPK, CYBERFLOW_DATA, NULL}, NULL},
 };
 
 // The window has two levels: the projects, and behind a project's Download
@@ -680,17 +682,27 @@ static void emblem(int project, int cx, int cy, int r, float letter_size) {
 		int project, r;
 		uint8_t *pixels;
 	} kept[4];
-	static int kept_count;
+	static int kept_count, kept_generation;
 	const Project *p = &PROJECTS[project];
 	const uint8_t *pixels = NULL;
+	if (kept_generation != live_bubble_generation()) { // a project's bubble has changed on GitHub
+		kept_generation = live_bubble_generation();
+		for (int i = 0; i < kept_count; i++)
+			free(kept[i].pixels);
+		kept_count = 0;
+	}
 	for (int i = 0; i < kept_count; i++)
 		if (kept[i].project == project && kept[i].r == r)
 			pixels = kept[i].pixels;
-	if (!pixels && p->icon && kept_count < 4) {
-		char path[80];
-		snprintf(path, sizeof(path), "app0:icons/%s_%d.rgb", p->icon, r * 2);
-		int len = 0;
-		char *data = file_read(path, r * r * 12, &len);
+	if (!pixels && kept_count < 4) {
+		// the bubble its repository has now, else the one this installer came with
+		char *data = (char *)live_bubble(project, r * 2);
+		int len = data ? r * r * 12 : 0;
+		if (!data && p->icon) {
+			char path[80];
+			snprintf(path, sizeof(path), "app0:icons/%s_%d.rgb", p->icon, r * 2);
+			data = file_read(path, r * r * 12, &len);
+		}
 		if (data && len == r * r * 12) {
 			kept[kept_count].project = project;
 			kept[kept_count].r = r;

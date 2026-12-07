@@ -48,6 +48,8 @@ if(UPDATE_TEST_TAG)
 endif()
 # -O3: the liquid is drawn on the CPU.
 target_compile_options(tweaks_installer PRIVATE -O3 -Wall)
+# live.c at -O2: at -O3 vita-elf-create crashes on the result (NOTES.md). It only talks to GitHub.
+set_source_files_properties(live.c PROPERTIES COMPILE_OPTIONS "-O2")
 target_link_libraries(tweaks_installer
   SceDisplay_stub
   SceCtrl_stub
