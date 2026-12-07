@@ -278,3 +278,16 @@ of `SceHttp_stub SceSsl_stub`. The VPK grows from 474 KB to 2.2 MB.
 **The Engram installer needs the same `net.c`** (and the same libraries).
 
 Tested on a retail 3.65 console: Check for updates and My other projects reach GitHub again.
+
+Later the same day: `ca_certs.h` also holds **Sectigo Public Server Authentication
+Root E46** (self-signed, SHA-256 `c90f26f0...0c5383`), as the Engram installer
+does. Without it the ECDSA chain checked only because curl turns on OpenSSL's
+partial-chain mode (DV E36 trusted directly); `openssl s_client -CAfile` without
+that flag answered "unable to get issuer certificate" for github.com and
+api.github.com. Windows has no copy, so it came from the address in DV E36's own
+AIA (`http://crt.sectigo.com/SectigoPublicServerAuthenticationRootE46.p7c`) and
+was checked: self-signed, its signature good, its key the same as the E46 GitHub
+sends, and DV E36 verifies with it alone. `make_ca_certs.ps1 -Extra <pem>` takes
+roots from a file (still only by fingerprint); after that it reads them back
+from ca_certs.h. With the 7, every GitHub host verifies on both chains without
+partial chain.
