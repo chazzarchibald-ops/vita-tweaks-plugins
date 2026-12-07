@@ -482,13 +482,8 @@ static bool install(void) {
 	}
 	log_add(COLOR_GOOD, "Copied tweaks.suprx (%d bytes) to " PLUGIN_PATH ".", len);
 
-	int changes = 0;
-	if (!change_config(edit_install, &changes, "The config had Tweaks Reborn first under *NPXS10015 already."))
-		return false;
-	log_add(COLOR_TEXT, "Tweaks Reborn is first under *NPXS10015, the Settings app.");
-	if (yamt_moved)
-		log_add(COLOR_TEXT, "Moved YAMT's line to the bottom of *NPXS10015, so the other plugins' pages in Devices show up.");
-
+	// The new plugin starts afresh, even if the config can't be changed below:
+	// the failsafe's markers (an older version's "disabled" among them) go now.
 	sceIoMkdir(DATA_DIR, 0777);
 	bool was_off = file_exists(DATA_DIR "/disabled");
 	for (int i = 0; i < FAILSAFE_COUNT; i++) {
@@ -497,7 +492,14 @@ static bool install(void) {
 		sceIoRemove(path);
 	}
 	if (was_off)
-		log_add(COLOR_TEXT, "Tweaks Reborn was turned off by its failsafe: it's on again.");
+		log_add(COLOR_TEXT, "Tweaks Reborn had been turned off by an older version's failsafe: it's on again.");
+
+	int changes = 0;
+	if (!change_config(edit_install, &changes, "The config had Tweaks Reborn first under *NPXS10015 already."))
+		return false;
+	log_add(COLOR_TEXT, "Tweaks Reborn is first under *NPXS10015, the Settings app.");
+	if (yamt_moved)
+		log_add(COLOR_TEXT, "Moved YAMT's line to the bottom of *NPXS10015, so the other plugins' pages in Devices show up.");
 	log_add(COLOR_GOOD, "Done. Restart the Vita, then open Settings.");
 	return true;
 }
