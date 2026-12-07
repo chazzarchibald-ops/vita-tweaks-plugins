@@ -8,13 +8,27 @@ Tweaks Reborn is a PS Vita plugin that brings your plugins' settings into one co
 
 It adds a **Tweaks Reborn** row to the Settings app, straight under **HENkaku Settings**, and moves every plugin's settings page into it. That's how a jailbroken iPhone lists its tweaks together in Settings. HENkaku Settings itself stays where it is.
 
-| Tweaks Reborn | Tweaks Reborn Settings |
+## Screenshots
+
+| Settings | Tweaks Reborn |
 |---|---|
-| ![Tweaks Reborn holding Write Log, Tweaks Reborn Settings, Engram, Wi-Fi Turbo and YAMT](screenshots/tweaks-plugins.png) | ![Tweaks Reborn Settings: Plugins in Settings and taiHEN Plugins](screenshots/tweaks-plugins-settings.png) |
-| **Plugins in Settings** | **taiHEN Plugins** |
+| ![Settings' first page: Flight Mode, HENkaku Settings, Tweaks Reborn with its Rows icon, Network, PlayStation Network, Devices](screenshots/settings.png) | ![Tweaks Reborn holding Engram 2.0, Wi-Fi Turbo, YAMT, Bluetooth Turbo and Tweaks Reborn Settings](screenshots/tweaks-reborn.png) |
+| **Tweaks Reborn Settings** | **Icons** |
+| ![Tweaks Reborn Settings: Write Log, Reorder Page Replacers, Plugins in Settings, Icons and taiHEN Plugins](screenshots/tweaks-reborn-settings.png) | ![The icon page for Engram 2.0: The plugin's own, Spanner (HENkaku's), Rows, Gather, Sliders, Plug and more, each with a tick box](screenshots/icons.png) |
+
+- **Settings.** Tweaks Reborn has its own row on Settings' first page, straight under HENkaku Settings, with its own icon (Rows) instead of a second spanner. HENkaku Settings stays where it is.
+- **Tweaks Reborn.** Every plugin's settings page, in one list: here Engram, Wi-Fi Turbo, YAMT and Bluetooth Turbo. Each opens just as it did where its plugin put it, and its icon can be changed on the Icons page. **Tweaks Reborn Settings** is always last, under the plugins.
+- **Tweaks Reborn Settings.** Write Log turns the log on and off. Reorder Page Replacers keeps plugins like YAMT, which replace a whole page, from hiding the other plugins' rows (see [Plugin order](#plugin-order)). Plugins in Settings chooses which pages are listed in Tweaks Reborn, Icons chooses the icons, and taiHEN Plugins turns the plugins in your taiHEN config on and off. The **?** buttons explain each switch. All of them are described under [In Settings](#in-settings).
+- **Icons.** One page for Tweaks Reborn's own row and one for each plugin listed (this is Engram's). Every icon there is shown as it will look: the plugin's own, HENkaku's spanner, Tweaks Reborn's six (Rows, Gather, Sliders, Plug, Switch, Tiles), badges for Engram, Wi-Fi Turbo, Storage Turbo, Bluetooth Turbo and YAMT, and nine of Sony's. Tick one, and it's used the next time Settings opens.
+
+| Plugins in Settings | taiHEN Plugins |
+|---|---|
 | ![A switch for each plugin: Engram, Wi-Fi Turbo and YAMT](screenshots/plugins-in-settings.png) | ![A Reboot button, then the sections of the taiHEN config](screenshots/taihen-plugins.png) |
 
-Before, those three plugins' pages were spread across three menus: Engram under System, Wi-Fi Turbo under Network, and YAMT under Devices as "Storage Devices".
+- **Plugins in Settings.** A switch for each plugin page found. On, it's listed in Tweaks Reborn; off, it stays where its plugin put it.
+- **taiHEN Plugins.** A Reboot button, then a page for each section of your taiHEN config with a switch for each plugin line. Off puts a `#` in front of the line. The lines for HENkaku and Tweaks Reborn itself are never shown.
+
+Before, those four plugins' pages were spread across three menus: Engram under System, Wi-Fi Turbo under Network, and YAMT ("Storage Devices") and Bluetooth Turbo under Devices.
 
 - **Finds pages by itself.** Each time Settings opens, every Settings page is checked for what plugins have added to it. A newly installed plugin shows up on the first launch, with no setup.
 - **Each page in one place.** A page that has moved into Tweaks Reborn is removed from where its plugin put it.
